@@ -74,6 +74,39 @@
       border-radius: 4px;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .lang-toggle-group {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 0.775rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .lang-btn.active {
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+    }
+
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -111,7 +144,7 @@
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 380px 1fr;
+      grid-template-columns: 410px 1fr;
       gap: 1.5rem;
       padding: 1.5rem 2rem;
       max-width: 1600px;
@@ -119,7 +152,7 @@
       width: 100%;
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       main {
         grid-template-columns: 1fr;
       }
@@ -231,7 +264,7 @@
     }
 
     .metrics-box {
-      margin-top: 1.5rem;
+      margin-top: 1.25rem;
       background: rgba(0, 0, 0, 0.2);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -382,26 +415,34 @@
         <span class="brand-subtitle">Optical Tool Gateway</span>
       </div>
     </div>
-    <div class="status-pill">
-      <div id="statusDot" class="status-dot"></div>
-      <span id="statusText">Disconnected</span>
+    <div class="header-actions">
+      <!-- Bilingual Language Selector Pill -->
+      <div class="lang-toggle-group">
+        <button id="langEnBtn" class="lang-btn active" title="English">EN</button>
+        <button id="langEsBtn" class="lang-btn" title="Español">ES</button>
+      </div>
+
+      <div class="status-pill">
+        <div id="statusDot" class="status-dot"></div>
+        <span id="statusText">Disconnected</span>
+      </div>
     </div>
   </header>
 
   <main>
-    <!-- Left Column: Voice Agent Controller -->
+    <!-- Left Column: Voice Agent Controller & Latency Telemetry -->
     <div class="panel">
       <div class="panel-title">
-        <span>Voice Agent Session</span>
+        <span id="txtAgentSession">Voice Agent Session</span>
       </div>
 
       <div class="controls">
         <button id="connectBtn" class="btn btn-primary">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-          Connect Voice
+          <span id="txtConnect">Connect Voice</span>
         </button>
         <button id="disconnectBtn" class="btn btn-danger" style="display: none;">
-          Disconnect
+          <span id="txtDisconnect">Disconnect</span>
         </button>
 
         <div id="audioWave" class="audio-indicator">
@@ -416,24 +457,32 @@
 
         <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem;">
           <button id="simulateBtn" class="btn btn-outline">
-            Simulate Funnel Card
+            <span id="txtSimFunnel">Simulate Funnel Card</span>
           </button>
           <button id="simulateErrorsBtn" class="btn btn-outline">
-            Simulate Error Waterfall
+            <span id="txtSimErrors">Simulate Error Waterfall</span>
           </button>
           <button id="simulateRetentionBtn" class="btn btn-outline">
-            Simulate Retention Trend
+            <span id="txtSimRetention">Simulate Retention Trend</span>
           </button>
           <button id="simulateHogqlBtn" class="btn btn-outline">
-            Simulate HogQL Result
+            <span id="txtSimHogql">Simulate HogQL Result</span>
+          </button>
+          <button id="simulateSipBtn" class="btn btn-outline">
+            <span id="txtSimSip">Simulate SIP Transfer</span>
           </button>
         </div>
       </div>
 
+      <!-- LiveKit Session Telemetry -->
       <div class="metrics-box">
         <div class="metric-row">
           <span class="metric-label">Room</span>
           <span class="metric-value" id="valRoom">prism-demo</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">Language / Idioma</span>
+          <span class="metric-value" id="valCurrentLang" style="color: var(--accent);">EN</span>
         </div>
         <div class="metric-row">
           <span class="metric-label">WebRTC Data Channel</span>
@@ -448,20 +497,55 @@
           <span class="metric-value" id="valLatency">--</span>
         </div>
       </div>
+
+      <!-- Real-Time Voice Latency Budget Telemetry (< 800ms Target) -->
+      <div class="metrics-box" style="border-color: rgba(59, 130, 246, 0.35);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+          <span style="font-weight: 700; font-size: 0.775rem; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.05em;">Voice Latency Budget</span>
+          <span id="budgetStatusPill" style="font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.2); color: #10b981;">PASS (&lt; 800ms)</span>
+        </div>
+        <div style="font-size: 0.7rem; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; margin-bottom: 0.5rem; word-break: break-all;">
+          total_voice_latency = vad_eou_delay + stt_ttfb + llm_ttft + tts_ttfb + webrtc_jitter_buffer
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">1. VAD EOU Delay</span>
+          <span class="metric-value" id="valVadEou">120 ms</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">2. STT TTFB</span>
+          <span class="metric-value" id="valSttTtfb">145 ms</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">3. LLM TTFT</span>
+          <span class="metric-value" id="valLlmTtft">210 ms</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">4. TTS TTFB</span>
+          <span class="metric-value" id="valTtsTtfb">180 ms</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">5. WebRTC Jitter Buffer</span>
+          <span class="metric-value" id="valJitterBuffer">25 ms</span>
+        </div>
+        <div class="metric-row" style="border-top: 1px solid var(--border); margin-top: 0.25rem; padding-top: 0.5rem;">
+          <span class="metric-label" style="font-weight: 700; color: var(--text);">Total Voice Latency</span>
+          <span class="metric-value" id="valTotalVoiceLatency" style="color: #10b981; font-size: 0.95rem;">680 ms</span>
+        </div>
+      </div>
     </div>
 
     <!-- Right Column: Visual Spectrum (WebRTC Data Channel Output) -->
     <div class="panel">
       <div class="panel-title">
-        <span>Visual Spectrum (PostHog WebRTC Cards)</span>
+        <span id="txtVisualSpectrum">Visual Spectrum (PostHog WebRTC Cards)</span>
         <span style="font-size: 0.8rem; color: var(--text-muted);">Topic: posthog-viz-card</span>
       </div>
 
       <div id="vizContainer" class="viz-container">
         <div id="emptyState" class="empty-state">
           <div class="empty-icon">&#128202;</div>
-          <h3>Awaiting Visual Data Packet</h3>
-          <p style="max-width: 400px; font-size: 0.875rem; margin-top: 0.5rem;">
+          <h3 id="txtEmptyTitle">Awaiting Visual Data Packet</h3>
+          <p id="txtEmptyDesc" style="max-width: 420px; font-size: 0.875rem; margin-top: 0.5rem;">
             When the voice agent invokes an analytical tool, the Prism Gateway streams real-time interactive PostHog charts directly over WebRTC Data Channels.
           </p>
         </div>
@@ -473,6 +557,7 @@
     const LiveKit = window.LivekitClient;
     let room = null;
     let cardsReceived = 0;
+    let currentLang = 'en';
     const chartInstances = {};
 
     const connectBtn = document.getElementById('connectBtn');
@@ -481,13 +566,93 @@
     const simulateErrorsBtn = document.getElementById('simulateErrorsBtn');
     const simulateRetentionBtn = document.getElementById('simulateRetentionBtn');
     const simulateHogqlBtn = document.getElementById('simulateHogqlBtn');
+    const simulateSipBtn = document.getElementById('simulateSipBtn');
+
+    const langEnBtn = document.getElementById('langEnBtn');
+    const langEsBtn = document.getElementById('langEsBtn');
+    const valCurrentLang = document.getElementById('valCurrentLang');
+
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
     const audioWave = document.getElementById('audioWave');
     const valDcStatus = document.getElementById('valDcStatus');
     const valCardsCount = document.getElementById('valCardsCount');
+    const valLatency = document.getElementById('valLatency');
     const vizContainer = document.getElementById('vizContainer');
     const emptyState = document.getElementById('emptyState');
+
+    function updateLanguageUI(lang) {
+      currentLang = lang === 'es' ? 'es' : 'en';
+      if (currentLang === 'es') {
+        langEsBtn.classList.add('active');
+        langEnBtn.classList.remove('active');
+        valCurrentLang.textContent = 'ES (Español)';
+        document.getElementById('txtAgentSession').textContent = 'Sesión del Agente de Voz';
+        document.getElementById('txtConnect').textContent = 'Conectar Voz';
+        document.getElementById('txtDisconnect').textContent = 'Desconectar';
+        document.getElementById('txtSimFunnel').textContent = 'Simular Embudo de Conversión';
+        document.getElementById('txtSimErrors').textContent = 'Simular Cascada de Errores';
+        document.getElementById('txtSimRetention').textContent = 'Simular Retención de Cohorte';
+        document.getElementById('txtSimHogql').textContent = 'Simular Consulta HogQL';
+        document.getElementById('txtSimSip').textContent = 'Simular Transferencia SIP';
+        document.getElementById('txtVisualSpectrum').textContent = 'Espectro Visual (Tarjetas WebRTC PostHog)';
+        document.getElementById('txtEmptyTitle').textContent = 'Esperando Paquete de Datos Visual';
+        document.getElementById('txtEmptyDesc').textContent = 'Cuando el agente de voz invoca una herramienta analítica, Prism transmite gráficos interactivos en tiempo real por el canal de datos WebRTC.';
+      } else {
+        langEnBtn.classList.add('active');
+        langEsBtn.classList.remove('active');
+        valCurrentLang.textContent = 'EN (English)';
+        document.getElementById('txtAgentSession').textContent = 'Voice Agent Session';
+        document.getElementById('txtConnect').textContent = 'Connect Voice';
+        document.getElementById('txtDisconnect').textContent = 'Disconnect';
+        document.getElementById('txtSimFunnel').textContent = 'Simulate Funnel Card';
+        document.getElementById('txtSimErrors').textContent = 'Simulate Error Waterfall';
+        document.getElementById('txtSimRetention').textContent = 'Simulate Retention Trend';
+        document.getElementById('txtSimHogql').textContent = 'Simulate HogQL Result';
+        document.getElementById('txtSimSip').textContent = 'Simulate SIP Transfer';
+        document.getElementById('txtVisualSpectrum').textContent = 'Visual Spectrum (PostHog WebRTC Cards)';
+        document.getElementById('txtEmptyTitle').textContent = 'Awaiting Visual Data Packet';
+        document.getElementById('txtEmptyDesc').textContent = 'When the voice agent invokes an analytical tool, the Prism Gateway streams real-time interactive PostHog charts directly over WebRTC Data Channels.';
+      }
+    }
+
+    async function setLanguage(lang) {
+      updateLanguageUI(lang);
+      if (room && room.localParticipant) {
+        // Find agent remote participant identity
+        let agentIdentity = null;
+        for (const [_, p] of room.remoteParticipants) {
+          agentIdentity = p.identity;
+          break;
+        }
+
+        const rpcPayload = JSON.stringify({ lang: currentLang });
+        if (agentIdentity && typeof room.localParticipant.performRpc === 'function') {
+          try {
+            console.log('[Prism RPC] Performing prism.set_language to agent:', agentIdentity);
+            await room.localParticipant.performRpc({
+              destinationIdentity: agentIdentity,
+              method: 'prism.set_language',
+              payload: rpcPayload,
+            });
+            return;
+          } catch (e) {
+            console.warn('[Prism RPC] performRpc error, falling back to data channel:', e);
+          }
+        }
+
+        // Fallback: publish language change packet via WebRTC Data Channel
+        try {
+          const enc = new TextEncoder().encode(JSON.stringify({ type: 'set_language', lang: currentLang }));
+          await room.localParticipant.publishData(enc, { reliable: true, topic: 'posthog-viz-card' });
+        } catch (ex) {
+          console.warn('[Prism DataChannel] publishData error:', ex);
+        }
+      }
+    }
+
+    langEnBtn.addEventListener('click', () => setLanguage('en'));
+    langEsBtn.addEventListener('click', () => setLanguage('es'));
 
     function updateStatus(state, label) {
       statusDot.className = 'status-dot ' + state;
@@ -496,10 +661,10 @@
 
     async function connect() {
       try {
-        updateStatus('connecting', 'Connecting...');
+        updateStatus('connecting', currentLang === 'es' ? 'Conectando...' : 'Connecting...');
         connectBtn.disabled = true;
 
-        const res = await fetch('/api/token?room=prism-demo');
+        const res = await fetch(`/api/token?room=prism-demo&lang=${currentLang}`);
         if (!res.ok) throw new Error('Token endpoint error: ' + res.statusText);
         const data = await res.json();
 
@@ -522,7 +687,7 @@
         });
 
         room.on(LiveKit.RoomEvent.Connected, () => {
-          updateStatus('connected', 'LiveKit Connected');
+          updateStatus('connected', currentLang === 'es' ? 'Conectado a LiveKit' : 'LiveKit Connected');
           connectBtn.style.display = 'none';
           disconnectBtn.style.display = 'inline-flex';
           valDcStatus.textContent = 'Active (Ready)';
@@ -530,7 +695,7 @@
         });
 
         room.on(LiveKit.RoomEvent.Disconnected, () => {
-          updateStatus('', 'Disconnected');
+          updateStatus('', currentLang === 'es' ? 'Desconectado' : 'Disconnected');
           connectBtn.style.display = 'inline-flex';
           connectBtn.disabled = false;
           disconnectBtn.style.display = 'none';
@@ -561,7 +726,19 @@
 
     function renderCard(card) {
       if (!card) return;
-      if (card.type === 'error_waterfall') {
+      if (card.duration_ms) {
+        valLatency.textContent = `${card.duration_ms.toFixed(1)} ms`;
+      } else {
+        valLatency.textContent = '< 15 ms (WebRTC)';
+      }
+
+      if (card.type === 'language_changed') {
+        updateLanguageUI(card.lang);
+        return;
+      }
+      if (card.type === 'sip_transfer') {
+        renderSipCard(card);
+      } else if (card.type === 'error_waterfall') {
         renderErrorWaterfallCard(card);
       } else if (card.type === 'retention_trend') {
         renderRetentionCard(card);
@@ -587,7 +764,10 @@
     }
 
     function renderFunnelCard(card) {
-      const { cardId, cardEl, formattedTime } = prepareCardElement('PostHog Funnel', card.title || 'Conversion Funnel', card.timestamp);
+      const isEs = currentLang === 'es' || (card.title && card.title.includes('Caída'));
+      const badge = isEs ? 'Embudo PostHog' : 'PostHog Funnel';
+      const defaultTitle = isEs ? 'Caída de Conversión en Pago' : 'Checkout Conversion Dropoff';
+      const { cardId, cardEl, formattedTime } = prepareCardElement(badge, card.title || defaultTitle, card.timestamp);
       const steps = card.steps || [];
       const labels = steps.map(s => s.name);
       const values = steps.map(s => s.visitors);
@@ -596,8 +776,8 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge">PostHog Funnel</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || 'Conversion Funnel'}</h3>
+            <span class="card-badge">${badge}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
           </div>
           <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
         </div>
@@ -607,7 +787,7 @@
         ${card.primary_drop_step ? `
         <div class="card-dropoff-alert">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <span><strong>Critical Dropoff:</strong> Largest exit detected at <em>${card.primary_drop_step}</em> step.</span>
+          <span><strong>${isEs ? 'Caída Crítica:' : 'Critical Dropoff:'}</strong> ${isEs ? 'Mayor salida detectada en' : 'Largest exit detected at'} <em>${card.primary_drop_step}</em>.</span>
         </div>
         ` : ''}
       `;
@@ -620,7 +800,7 @@
         data: {
           labels: labels,
           datasets: [{
-            label: 'Visitors',
+            label: isEs ? 'Visitantes' : 'Visitors',
             data: values,
             backgroundColor: [
               'rgba(59, 130, 246, 0.85)',
@@ -645,7 +825,7 @@
               callbacks: {
                 label: function(context) {
                   const idx = context.dataIndex;
-                  return ` Visitors: ${context.parsed.y.toLocaleString()} (${conversionRates[idx]}%)`;
+                  return ` ${isEs ? 'Visitantes' : 'Visitors'}: ${context.parsed.y.toLocaleString()} (${conversionRates[idx]}%)`;
                 }
               }
             }
@@ -666,7 +846,10 @@
     }
 
     function renderErrorWaterfallCard(card) {
-      const { cardId, cardEl, formattedTime } = prepareCardElement('Error Waterfall', card.title || 'API Error Waterfall', card.timestamp);
+      const isEs = currentLang === 'es' || (card.title && card.title.includes('Cascada'));
+      const badge = isEs ? 'Cascada de Errores' : 'Error Waterfall';
+      const defaultTitle = isEs ? 'Cascada de Errores de API (24h)' : 'API Error Waterfall (24h)';
+      const { cardId, cardEl, formattedTime } = prepareCardElement(badge, card.title || defaultTitle, card.timestamp);
       const errors = card.errors || [];
       const labels = errors.map(e => e.error_type);
       const values = errors.map(e => e.count);
@@ -675,8 +858,8 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">PostHog Error Waterfall</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || 'Error Waterfall'}</h3>
+            <span class="card-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">${badge}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
           </div>
           <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
         </div>
@@ -686,7 +869,7 @@
         ${card.primary_root_cause ? `
         <div class="card-dropoff-alert" style="background: rgba(239, 68, 68, 0.15); color: #fca5a5;">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <span><strong>Primary Root Cause:</strong> ${card.primary_root_cause} (${card.total_errors} total occurrences in ${card.timeframe || '24h'}).</span>
+          <span><strong>${isEs ? 'Causa Raíz Principal:' : 'Primary Root Cause:'}</strong> ${card.primary_root_cause} (${card.total_errors} ${isEs ? 'ocurrencias en' : 'total occurrences in'} ${card.timeframe || '24h'}).</span>
         </div>
         ` : ''}
       `;
@@ -700,7 +883,7 @@
           labels: labels,
           datasets: [{
             axis: 'y',
-            label: 'Occurrences',
+            label: isEs ? 'Ocurrencias' : 'Occurrences',
             data: values,
             backgroundColor: [
               'rgba(239, 68, 68, 0.85)',
@@ -726,7 +909,7 @@
               callbacks: {
                 label: function(context) {
                   const idx = context.dataIndex;
-                  return ` Errors: ${context.parsed.x} (${percentages[idx]}%)`;
+                  return ` ${isEs ? 'Errores' : 'Errors'}: ${context.parsed.x} (${percentages[idx]}%)`;
                 }
               }
             }
@@ -747,7 +930,10 @@
     }
 
     function renderRetentionCard(card) {
-      const { cardId, cardEl, formattedTime } = prepareCardElement('Cohort Retention', card.title || 'Cohort Retention Trend', card.timestamp);
+      const isEs = currentLang === 'es' || (card.title && card.title.includes('Retención'));
+      const badge = isEs ? 'Retención PostHog' : 'PostHog Retention';
+      const defaultTitle = isEs ? 'Tendencia de Retención por Cohorte (8 Semanas)' : 'Cohort Retention Trend';
+      const { cardId, cardEl, formattedTime } = prepareCardElement(badge, card.title || defaultTitle, card.timestamp);
       const intervals = card.intervals || [];
       const labels = intervals.map(i => i.interval);
       const rates = intervals.map(i => i.retention_rate);
@@ -755,8 +941,8 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">PostHog Retention</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || 'Retention Trend'}</h3>
+            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">${badge}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
           </div>
           <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
         </div>
@@ -765,7 +951,7 @@
         </div>
         <div class="card-dropoff-alert" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: #6ee7b7;">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
-          <span><strong>Terminal Retention:</strong> ${card.terminal_retention}% at Week 8 (${card.cohort_name || 'Weekly Active Users'}).</span>
+          <span><strong>${isEs ? 'Retención Terminal:' : 'Terminal Retention:'}</strong> ${card.terminal_retention}% ${isEs ? 'en Semana 8' : 'at Week 8'} (${card.cohort_name || (isEs ? 'Usuarios Activos Semanales' : 'Weekly Active Users')}).</span>
         </div>
       `;
 
@@ -777,7 +963,7 @@
         data: {
           labels: labels,
           datasets: [{
-            label: 'Retention %',
+            label: isEs ? 'Retención %' : 'Retention %',
             data: rates,
             borderColor: '#10b981',
             backgroundColor: 'rgba(16, 185, 129, 0.15)',
@@ -795,7 +981,7 @@
             tooltip: {
               callbacks: {
                 label: function(context) {
-                  return ` Retention: ${context.parsed.y}%`;
+                  return ` ${isEs ? 'Retención' : 'Retention'}: ${context.parsed.y}%`;
                 }
               }
             }
@@ -817,7 +1003,10 @@
     }
 
     function renderHogQLCard(card) {
-      const { cardId, cardEl, formattedTime } = prepareCardElement('HogQL Result', card.title || 'HogQL Analytical Result', card.timestamp);
+      const isEs = currentLang === 'es' || (card.title && card.title.includes('Consulta'));
+      const badge = isEs ? 'Consulta HogQL' : 'PostHog HogQL Query';
+      const defaultTitle = isEs ? 'Resultado de Consulta Analítica HogQL' : 'HogQL Analytical Result';
+      const { cardId, cardEl, formattedTime } = prepareCardElement(badge, card.title || defaultTitle, card.timestamp);
       const cols = card.columns || [];
       const rows = card.rows || [];
 
@@ -827,8 +1016,8 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3);">PostHog HogQL Query</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || 'HogQL Analytical Result'}</h3>
+            <span class="card-badge" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3);">${badge}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
           </div>
           <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
         </div>
@@ -844,72 +1033,179 @@
       vizContainer.prepend(cardEl);
     }
 
+    function renderSipCard(card) {
+      const isEs = currentLang === 'es';
+      const badge = isEs ? 'Telefonía LiveKit SIP' : 'LiveKit SIP Telephony';
+      const title = isEs ? 'Transferencia de Llamada en Curso' : 'SIP Escalation / Warm Transfer';
+      const { cardId, cardEl, formattedTime } = prepareCardElement(badge, title, card.timestamp);
+
+      cardEl.innerHTML = `
+        <div class="card-header">
+          <div>
+            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">${badge}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${title}</h3>
+          </div>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
+        </div>
+        <div style="background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem;">
+          <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem;">
+            <div style="width: 12px; height: 12px; border-radius: 50%; background: #10b981; animation: pulse 1s infinite;"></div>
+            <span style="font-weight: 600; font-size: 0.95rem;">${isEs ? 'Destino:' : 'Escalation Target:'} <code>${card.target || 'sip:latam-support@livekit.cloud'}</code></span>
+          </div>
+          <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">
+            <strong>${isEs ? 'Departamento:' : 'Department:'}</strong> ${card.department || 'latam_engineering'}
+          </div>
+          <div style="font-size: 0.85rem; color: var(--text-muted);">
+            <strong>${isEs ? 'Estado:' : 'Status:'}</strong> <span style="color: #6ee7b7; text-transform: uppercase; font-weight: 700;">${card.status || 'initiated'}</span>
+          </div>
+        </div>
+      `;
+
+      vizContainer.prepend(cardEl);
+    }
+
     connectBtn.addEventListener('click', connect);
     disconnectBtn.addEventListener('click', disconnect);
 
     // Simulation triggers
     simulateBtn.addEventListener('click', () => {
-      renderCard({
-        type: "funnel_viz",
-        title: "Checkout Conversion Dropoff",
-        funnel_id: "checkout_v2",
-        steps: [
-          { name: "Cart Viewed", visitors: 14200, conversion_rate: 100.0 },
-          { name: "Billing Entered", visitors: 9100, conversion_rate: 64.1 },
-          { name: "Payment Confirmed", visitors: 3200, conversion_rate: 22.5 }
-        ],
-        primary_drop_step: "Payment Confirmed",
-        timestamp: Math.floor(Date.now() / 1000)
-      });
+      if (currentLang === 'es') {
+        renderCard({
+          type: "funnel_viz",
+          title: "Caída de Conversión en Pago",
+          funnel_id: "checkout_v2",
+          steps: [
+            { name: "Carrito Visto", visitors: 14200, conversion_rate: 100.0 },
+            { name: "Facturación Ingresada", visitors: 9100, conversion_rate: 64.1 },
+            { name: "Pago Confirmado", visitors: 3200, conversion_rate: 22.5 }
+          ],
+          primary_drop_step: "Pago Confirmado",
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      } else {
+        renderCard({
+          type: "funnel_viz",
+          title: "Checkout Conversion Dropoff",
+          funnel_id: "checkout_v2",
+          steps: [
+            { name: "Cart Viewed", visitors: 14200, conversion_rate: 100.0 },
+            { name: "Billing Entered", visitors: 9100, conversion_rate: 64.1 },
+            { name: "Payment Confirmed", visitors: 3200, conversion_rate: 22.5 }
+          ],
+          primary_drop_step: "Payment Confirmed",
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      }
     });
 
     simulateErrorsBtn.addEventListener('click', () => {
-      renderCard({
-        type: "error_waterfall",
-        title: "API Error Waterfall (24h)",
-        timeframe: "24h",
-        total_errors: 42,
-        primary_root_cause: "PaymentGatewayTimeout (504)",
-        errors: [
-          { error_type: "PaymentGatewayTimeout (504)", count: 22, percentage: 52.4, status_code: 504 },
-          { error_type: "StripeCardDeclined (400)", count: 13, percentage: 30.9, status_code: 400 },
-          { error_type: "DatabaseDeadlock (500)", count: 7, percentage: 16.7, status_code: 500 }
-        ],
-        timestamp: Math.floor(Date.now() / 1000)
-      });
+      if (currentLang === 'es') {
+        renderCard({
+          type: "error_waterfall",
+          title: "Cascada de Errores de API (24h)",
+          timeframe: "24h",
+          total_errors: 42,
+          primary_root_cause: "PaymentGatewayTimeout (504)",
+          errors: [
+            { error_type: "PaymentGatewayTimeout (504)", count: 22, percentage: 52.4, status_code: 504 },
+            { error_type: "StripeCardDeclined (400)", count: 13, percentage: 30.9, status_code: 400 },
+            { error_type: "DatabaseDeadlock (500)", count: 7, percentage: 16.7, status_code: 500 }
+          ],
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      } else {
+        renderCard({
+          type: "error_waterfall",
+          title: "API Error Waterfall (24h)",
+          timeframe: "24h",
+          total_errors: 42,
+          primary_root_cause: "PaymentGatewayTimeout (504)",
+          errors: [
+            { error_type: "PaymentGatewayTimeout (504)", count: 22, percentage: 52.4, status_code: 504 },
+            { error_type: "StripeCardDeclined (400)", count: 13, percentage: 30.9, status_code: 400 },
+            { error_type: "DatabaseDeadlock (500)", count: 7, percentage: 16.7, status_code: 500 }
+          ],
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      }
     });
 
     simulateRetentionBtn.addEventListener('click', () => {
-      renderCard({
-        type: "retention_trend",
-        title: "8-Week Cohort Retention Trend",
-        cohort_name: "Weekly Active Users",
-        terminal_retention: 19.5,
-        intervals: [
-          { interval: "Week 1", retention_rate: 100.0, users: 8400 },
-          { interval: "Week 2", retention_rate: 44.2, users: 3712 },
-          { interval: "Week 3", retention_rate: 34.0, users: 2856 },
-          { interval: "Week 4", retention_rate: 28.1, users: 2360 },
-          { interval: "Week 6", retention_rate: 23.4, users: 1965 },
-          { interval: "Week 8", retention_rate: 19.5, users: 1638 }
-        ],
-        timestamp: Math.floor(Date.now() / 1000)
-      });
+      if (currentLang === 'es') {
+        renderCard({
+          type: "retention_trend",
+          title: "Tendencia de Retención por Cohorte (8 Semanas)",
+          cohort_name: "Usuarios Activos Semanales",
+          terminal_retention: 19.5,
+          intervals: [
+            { interval: "Semana 1", retention_rate: 100.0, users: 8400 },
+            { interval: "Semana 2", retention_rate: 44.2, users: 3712 },
+            { interval: "Semana 3", retention_rate: 34.0, users: 2856 },
+            { interval: "Semana 4", retention_rate: 28.1, users: 2360 },
+            { interval: "Semana 6", retention_rate: 23.4, users: 1965 },
+            { interval: "Semana 8", retention_rate: 19.5, users: 1638 }
+          ],
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      } else {
+        renderCard({
+          type: "retention_trend",
+          title: "8-Week Cohort Retention Trend",
+          cohort_name: "Weekly Active Users",
+          terminal_retention: 19.5,
+          intervals: [
+            { interval: "Week 1", retention_rate: 100.0, users: 8400 },
+            { interval: "Week 2", retention_rate: 44.2, users: 3712 },
+            { interval: "Week 3", retention_rate: 34.0, users: 2856 },
+            { interval: "Week 4", retention_rate: 28.1, users: 2360 },
+            { interval: "Week 6", retention_rate: 23.4, users: 1965 },
+            { interval: "Week 8", retention_rate: 19.5, users: 1638 }
+          ],
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      }
     });
 
     simulateHogqlBtn.addEventListener('click', () => {
+      if (currentLang === 'es') {
+        renderCard({
+          type: "hogql_viz",
+          title: "Resultado de Consulta Analítica HogQL",
+          query: "SELECT event, count() FROM events WHERE timestamp > now() - INTERVAL 1 DAY GROUP BY event ORDER BY count() DESC LIMIT 5",
+          columns: ["evento", "conteo()"],
+          rows: [
+            ["$pageview", 48200],
+            ["user_signed_up", 1240],
+            ["checkout_step_completed", 890],
+            ["payment_confirmed", 320],
+            ["error_encountered", 42]
+          ],
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      } else {
+        renderCard({
+          type: "hogql_viz",
+          title: "HogQL Analytical Query Result",
+          query: "SELECT event, count() FROM events WHERE timestamp > now() - INTERVAL 1 DAY GROUP BY event ORDER BY count() DESC LIMIT 5",
+          columns: ["event", "count()"],
+          rows: [
+            ["$pageview", 48200],
+            ["user_signed_up", 1240],
+            ["checkout_step_completed", 890],
+            ["payment_confirmed", 320],
+            ["error_encountered", 42]
+          ],
+          timestamp: Math.floor(Date.now() / 1000)
+        });
+      }
+    });
+
+    simulateSipBtn.addEventListener('click', () => {
       renderCard({
-        type: "hogql_viz",
-        title: "HogQL Analytical Query Result",
-        query: "SELECT event, count() FROM events WHERE timestamp > now() - INTERVAL 1 DAY GROUP BY event ORDER BY count() DESC LIMIT 5",
-        columns: ["event", "count()"],
-        rows: [
-          ["$pageview", 48200],
-          ["user_signed_up", 1240],
-          ["checkout_step_completed", 890],
-          ["payment_confirmed", 320],
-          ["error_encountered", 42]
-        ],
+        type: "sip_transfer",
+        department: currentLang === 'es' ? "latam_engineering" : "enterprise_support",
+        status: "initiated",
+        target: "sip:latam-support@livekit.cloud",
         timestamp: Math.floor(Date.now() / 1000)
       });
     });

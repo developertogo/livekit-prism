@@ -1,0 +1,16 @@
+{
+  "name": "Prism Inbound Dispatch Rule",
+  "rule": {
+    "dispatchRuleIndividual": {
+      "roomPrefix": "prism-sip-",
+      "pin": ""
+    }
+  },
+  "trunk_ids": [],
+  "metadata": "{\"lang\": \"es\", \"channel\": \"telephony\", \"service\": \"posthog-voice-analytics\"}",
+  "attributes": {
+    "lang": "es",
+    "service": "livekit-prism",
+    "hotline": "latam"
+  }
+}

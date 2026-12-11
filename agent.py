@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -10,6 +11,7 @@ plugins_path = os.path.join(os.path.dirname(__file__), "plugins", "livekit-plugi
 if plugins_path not in sys.path:
     sys.path.insert(0, plugins_path)
 
+from livekit import rtc
 from livekit.agents import (
     Agent,
     AgentSession,
@@ -34,25 +36,56 @@ async def entrypoint(ctx: JobContext):
     logger.info("Connecting agent to room: %s", ctx.room.name)
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
 
-    # 1. Initialize PostHog AI Observability Observer
+    # 1. Detect participant attributes (e.g. preferred language, SIP headers)
+    initial_lang = "en"
+    for participant in ctx.room.remote_participants.values():
+        attrs = getattr(participant, "attributes", {}) or {}
+        if "lang" in attrs:
+            initial_lang = attrs["lang"]
+        if "sip.phoneNumber" in attrs:
+            logger.info("Detected SIP inbound caller: %s (caller ID: %s)", participant.identity, attrs.get("sip.phoneNumber"))
+
+    # 2. Initialize PostHog AI Observability Observer
     observer = PostHogAgentObserver(
         api_key=os.getenv("POSTHOG_API_KEY", "phc_mock_key_prism"),
         host=os.getenv("POSTHOG_HOST", "https://us.i.posthog.com"),
         session_id=ctx.room.name,
     )
 
-    # 2. Initialize Dual-Channel Analytical Tools
+    # 3. Initialize Dual-Channel Analytical Tools with detected language
     tools = PostHogDualChannelTools(
         gateway_url=os.getenv("PRISM_GATEWAY_URL", "http://localhost:8080"),
         room_name=ctx.room.name,
         livekit_room=ctx.room,
+        language=initial_lang,
     )
 
-    # 3. Configure Voice Agent with tools, VAD, STT, LLM, TTS
+    # 4. Register LiveKit Client RPC for real-time bilingual switching
+    if hasattr(ctx.room, "local_participant") and ctx.room.local_participant:
+        @ctx.room.local_participant.register_rpc_method("prism.set_language")
+        async def handle_set_language(data: rtc.RpcInvocationData) -> str:
+            try:
+                payload = json.loads(data.payload)
+                lang = payload.get("lang", "en")
+            except Exception:
+                lang = data.payload or "en"
+            tools.language = "es" if lang.lower().startswith("es") else "en"
+            logger.info("[RPC] Language switched to '%s' by caller '%s'", tools.language, data.caller_identity)
+            return json.dumps({"status": "ok", "lang": tools.language})
+
+    # 5. Configure Bilingual Voice Agent with tools, VAD, STT, LLM, TTS
+    system_instructions = (
+        "You are an analytical assistant connected to PostHog and ClickHouse. "
+        "You are fully bilingual in English and Spanish. "
+        "Always respond in the user's spoken language (English or Spanish). "
+        "When asked about conversion funnels, errors, retention, or metrics, call the appropriate tool. "
+        "If the user asks to switch language, invoke the set_language tool. "
+        "If a telephone or SIP user requests escalation to an engineer, invoke the transfer_sip_caller tool. "
+        "Keep verbal replies concise and under 30 words, with natural language numbers."
+    )
+
     agent = Agent(
-        instructions="You are an analytical assistant connected to PostHog and ClickHouse. "
-                     "When asked about conversion funnels or metrics, call the query_funnel tool. "
-                     "Keep verbal replies concise and under 30 words, with natural language numbers.",
+        instructions=system_instructions,
         tools=tools.get_tools(),
         vad=silero.VAD.load(),
         stt=openai.STT(),
@@ -62,17 +95,19 @@ async def entrypoint(ctx: JobContext):
 
     session = AgentSession()
 
-    # 4. Attach PostHog metrics observer to track LLMMetrics & InterruptionMetrics
+    # 6. Attach PostHog metrics observer to track LLMMetrics & InterruptionMetrics
     session.on("metrics_collected", observer.on_metrics_collected)
 
-    # 5. Start assistant loop in the room
+    # 7. Start assistant loop in the room
     session.start(agent, room=ctx.room)
 
-    # Initial greeting
-    await session.say(
-        "Hello! I am connected to your PostHog analytics and ClickHouse data. How can I help you?",
-        allow_interruptions=True,
+    # 8. Bilingual initial greeting
+    greeting = (
+        "¡Hola! Estoy conectado a tus analíticas de PostHog y ClickHouse. ¿En qué puedo ayudarte?"
+        if tools.language == "es"
+        else "Hello! I am connected to your PostHog analytics and ClickHouse data. How can I help you?"
     )
+    await session.say(greeting, allow_interruptions=True)
 
 
 if __name__ == "__main__":
