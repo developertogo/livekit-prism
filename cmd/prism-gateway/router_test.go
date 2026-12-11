@@ -53,6 +53,10 @@ func TestHandleToolExecution_QueryFunnel(t *testing.T) {
 	if resp.CardBytes <= 0 {
 		t.Errorf("expected non-zero card bytes, got %d", resp.CardBytes)
 	}
+
+	if lat := res.Header.Get("X-Gateway-Duration-Ms"); lat == "" {
+		t.Errorf("expected X-Gateway-Duration-Ms header to be set")
+	}
 }
 
 func TestHandleToolExecution_QueryErrors(t *testing.T) {
@@ -199,5 +203,106 @@ func TestHandleFiller(t *testing.T) {
 
 	if fillers["filler"] != "Checking the checkout funnel for you..." {
 		t.Errorf("unexpected filler phrase: %s", fillers["filler"])
+	}
+}
+
+func TestHandleFiller_Spanish(t *testing.T) {
+	router := NewDualChannelRouter(nil, nil, "", "", "")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/tools/filler?lang=es", nil)
+	w := httptest.NewRecorder()
+
+	router.HandleFiller(w, req)
+
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatalf("expected status 200 OK, got %d", w.Result().StatusCode)
+	}
+
+	var fillers map[string]string
+	if err := json.NewDecoder(w.Result().Body).Decode(&fillers); err != nil {
+		t.Fatalf("failed to decode filler response: %v", err)
+	}
+
+	if fillers["filler"] != "Consultando las métricas en PostHog..." {
+		t.Errorf("unexpected Spanish filler phrase: %s", fillers["filler"])
+	}
+}
+
+func TestHandleToolExecution_Spanish(t *testing.T) {
+	router := NewDualChannelRouter(nil, nil, "", "", "")
+
+	// 1. Funnel ES
+	reqPayload := ToolExecutionRequest{
+		RoomName:  "test-room",
+		SessionID: "test-session-es",
+		Tool:      "query_funnel",
+		Lang:      "es",
+		Args:      map[string]interface{}{},
+	}
+	body, _ := json.Marshal(reqPayload)
+	req := httptest.NewRequest(http.MethodPost, "/api/tools/funnel", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	router.HandleToolExecution(w, req)
+
+	var resp ToolExecutionResponse
+	_ = json.NewDecoder(w.Result().Body).Decode(&resp)
+	if !strings.Contains(resp.SpeechReadyDelta, "embudo de pago") {
+		t.Errorf("expected Spanish funnel delta, got: %s", resp.SpeechReadyDelta)
+	}
+
+	// 2. Errors ES
+	reqPayload = ToolExecutionRequest{
+		RoomName:  "test-room",
+		SessionID: "test-session-es",
+		Tool:      "query_errors",
+		Args: map[string]interface{}{
+			"lang": "es",
+		},
+	}
+	body, _ = json.Marshal(reqPayload)
+	req = httptest.NewRequest(http.MethodPost, "/api/tools/execute", bytes.NewReader(body))
+	w = httptest.NewRecorder()
+	router.HandleToolExecution(w, req)
+
+	resp = ToolExecutionResponse{}
+	_ = json.NewDecoder(w.Result().Body).Decode(&resp)
+	if !strings.Contains(resp.SpeechReadyDelta, "errores de servidor") {
+		t.Errorf("expected Spanish errors delta, got: %s", resp.SpeechReadyDelta)
+	}
+
+	// 3. Retention ES
+	reqPayload = ToolExecutionRequest{
+		RoomName:  "test-room",
+		SessionID: "test-session-es",
+		Tool:      "query_retention",
+		Lang:      "es",
+	}
+	body, _ = json.Marshal(reqPayload)
+	req = httptest.NewRequest(http.MethodPost, "/api/tools/execute", bytes.NewReader(body))
+	w = httptest.NewRecorder()
+	router.HandleToolExecution(w, req)
+
+	resp = ToolExecutionResponse{}
+	_ = json.NewDecoder(w.Result().Body).Decode(&resp)
+	if !strings.Contains(resp.SpeechReadyDelta, "retención de usuarios") {
+		t.Errorf("expected Spanish retention delta, got: %s", resp.SpeechReadyDelta)
+	}
+
+	// 4. HogQL ES
+	reqPayload = ToolExecutionRequest{
+		RoomName:  "test-room",
+		SessionID: "test-session-es",
+		Tool:      "query_hogql",
+		Lang:      "es",
+	}
+	body, _ = json.Marshal(reqPayload)
+	req = httptest.NewRequest(http.MethodPost, "/api/tools/hogql", bytes.NewReader(body))
+	w = httptest.NewRecorder()
+	router.HandleHogQL(w, req)
+
+	resp = ToolExecutionResponse{}
+	_ = json.NewDecoder(w.Result().Body).Decode(&resp)
+	if !strings.Contains(resp.SpeechReadyDelta, "consulta HogQL") {
+		t.Errorf("expected Spanish HogQL delta, got: %s", resp.SpeechReadyDelta)
 	}
 }

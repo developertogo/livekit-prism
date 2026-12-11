@@ -43,7 +43,7 @@ You can demo the entire system in **under 2 minutes** using **100% mocked data**
 The official source code for `livekit-plugins-posthog` is maintained upstream in the LiveKit Agents monorepo:
 * **Repository Location:** [`developertogo/livekit-agents/livekit-plugins/livekit-plugins-posthog`](https://github.com/developertogo/livekit-agents/tree/feat/plugin-posthog/livekit-plugins/livekit-plugins-posthog) (local clone: [`/Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog`](file:///Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog))
 * **PR / Upstream Branch:** [`feat/plugin-posthog`](https://github.com/developertogo/livekit-agents/tree/feat/plugin-posthog) (PR to [`livekit/agents`](https://github.com/livekit/agents))
-* **Commit:** [`feat(plugins): add posthog plugin` (`92d1ca1`)](https://github.com/developertogo/livekit-agents/commit/92d1ca1537706ecd0080117ea12d2fed14da24d1)
+* **Commit:** [`feat(plugins): add posthog plugin` (`ab9ec9b`)](https://github.com/livekit/agents/commit/ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c)
 * **Documentation Preview:** A built HTML preview of the plugin documentation can be found at [`docs-preview/livekit/plugins/posthog/index.html`](docs-preview/livekit/plugins/posthog/index.html).
 
 To maintain clean repository decoupling, `livekit-plugins-posthog` is not committed directly into the `livekit-prism` git tree.
@@ -57,7 +57,7 @@ From within `livekit-prism/`:
 ```bash
 uv pip install -e /Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog
 ```
-*(Or install directly from GitHub using commit `92d1ca1`: `uv pip install "livekit-plugins-posthog @ git+https://github.com/developertogo/livekit-agents.git@92d1ca1537706ecd0080117ea12d2fed14da24d1#subdirectory=livekit-plugins/livekit-plugins-posthog"`)*.
+*(Or install directly from GitHub using commit `ab9ec9b`: `uv pip install "livekit-plugins-posthog @ git+https://github.com/livekit/agents.git@ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c#subdirectory=livekit-plugins/livekit-plugins-posthog"`)*.
 
 With an editable install (`-e`), any code modifications in `livekit-agents` immediately take effect without reinstallation.
 

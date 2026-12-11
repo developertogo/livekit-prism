@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -14,7 +15,27 @@ type ToolExecutionRequest struct {
 	RoomName  string                 `json:"room_name"`
 	SessionID string                 `json:"session_id"`
 	Tool      string                 `json:"tool"`
+	Lang      string                 `json:"lang,omitempty"`
 	Args      map[string]interface{} `json:"args"`
+}
+
+// resolveLang extracts preferred language ("es" or "en") from payload or request context.
+func resolveLang(payload ToolExecutionRequest, req *http.Request) string {
+	if strings.HasPrefix(strings.ToLower(payload.Lang), "es") {
+		return "es"
+	}
+	if payload.Args != nil {
+		if l, ok := payload.Args["lang"].(string); ok && strings.HasPrefix(strings.ToLower(l), "es") {
+			return "es"
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(req.URL.Query().Get("lang")), "es") {
+		return "es"
+	}
+	if strings.HasPrefix(strings.ToLower(req.Header.Get("Accept-Language")), "es") {
+		return "es"
+	}
+	return "en"
 }
 
 // ToolExecutionResponse is the dual-channel response returned to the voice agent.
@@ -90,6 +111,8 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 
 	log.Printf("[Router] Received tool invocation '%s' for room '%s'", payload.Tool, payload.RoomName)
 
+	lang := resolveLang(payload, req)
+
 	var cardPayload interface{}
 	var speechDelta string
 
@@ -100,19 +123,35 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 			funnelID = fid
 		}
 
-		cardPayload = VisualFunnelCard{
-			Type:     "funnel_viz",
-			Title:    "Checkout Conversion Dropoff",
-			FunnelID: funnelID,
-			Steps: []FunnelStep{
-				{Name: "Cart Viewed", Visitors: 14200, ConversionRate: 100.0},
-				{Name: "Billing Entered", Visitors: 9100, ConversionRate: 64.1},
-				{Name: "Payment Confirmed", Visitors: 3200, ConversionRate: 22.5},
-			},
-			PrimaryDropStep: "Payment Confirmed",
-			Timestamp:       time.Now().Unix(),
+		if lang == "es" {
+			cardPayload = VisualFunnelCard{
+				Type:     "funnel_viz",
+				Title:    "Caída de Conversión en Pago",
+				FunnelID: funnelID,
+				Steps: []FunnelStep{
+					{Name: "Carrito Visto", Visitors: 14200, ConversionRate: 100.0},
+					{Name: "Facturación Ingresada", Visitors: 9100, ConversionRate: 64.1},
+					{Name: "Pago Confirmado", Visitors: 3200, ConversionRate: 22.5},
+				},
+				PrimaryDropStep: "Pago Confirmado",
+				Timestamp:       time.Now().Unix(),
+			}
+			speechDelta = "El embudo de pago tiene una conversión del 22.5 por ciento. La mayor caída ocurre en la confirmación de pago. He proyectado el gráfico en su pantalla."
+		} else {
+			cardPayload = VisualFunnelCard{
+				Type:     "funnel_viz",
+				Title:    "Checkout Conversion Dropoff",
+				FunnelID: funnelID,
+				Steps: []FunnelStep{
+					{Name: "Cart Viewed", Visitors: 14200, ConversionRate: 100.0},
+					{Name: "Billing Entered", Visitors: 9100, ConversionRate: 64.1},
+					{Name: "Payment Confirmed", Visitors: 3200, ConversionRate: 22.5},
+				},
+				PrimaryDropStep: "Payment Confirmed",
+				Timestamp:       time.Now().Unix(),
+			}
+			speechDelta = "The checkout funnel has a 22.5 percent conversion rate. The main drop-off is at the payment confirmation step. I've projected the conversion funnel onto your screen."
 		}
-		speechDelta = "The checkout funnel has a 22.5 percent conversion rate. The main drop-off is at the payment confirmation step. I've projected the conversion funnel onto your screen."
 
 	case "query_errors":
 		timeframe := "24h"
@@ -120,38 +159,74 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 			timeframe = tf
 		}
 
-		cardPayload = map[string]interface{}{
-			"type":               "error_waterfall",
-			"title":              fmt.Sprintf("API Error Waterfall (%s)", timeframe),
-			"timeframe":          timeframe,
-			"total_errors":       42,
-			"primary_root_cause": "PaymentGatewayTimeout (504)",
-			"errors": []map[string]interface{}{
-				{"error_type": "PaymentGatewayTimeout (504)", "count": 22, "percentage": 52.4, "status_code": 504},
-				{"error_type": "StripeCardDeclined (400)", "count": 13, "percentage": 30.9, "status_code": 400},
-				{"error_type": "DatabaseDeadlock (500)", "count": 7, "percentage": 16.7, "status_code": 500},
-			},
-			"timestamp": time.Now().Unix(),
+		if lang == "es" {
+			cardPayload = map[string]interface{}{
+				"type":               "error_waterfall",
+				"title":              fmt.Sprintf("Cascada de Errores de API (%s)", timeframe),
+				"timeframe":          timeframe,
+				"total_errors":       42,
+				"primary_root_cause": "PaymentGatewayTimeout (504)",
+				"errors": []map[string]interface{}{
+					{"error_type": "PaymentGatewayTimeout (504)", "count": 22, "percentage": 52.4, "status_code": 504},
+					{"error_type": "StripeCardDeclined (400)", "count": 13, "percentage": 30.9, "status_code": 400},
+					{"error_type": "DatabaseDeadlock (500)", "count": 7, "percentage": 16.7, "status_code": 500},
+				},
+				"timestamp": time.Now().Unix(),
+			}
+			speechDelta = "Detectamos 42 errores de servidor en las últimas 24 horas. La causa principal es tiempo de espera en la pasarela de pago con 52 por ciento."
+		} else {
+			cardPayload = map[string]interface{}{
+				"type":               "error_waterfall",
+				"title":              fmt.Sprintf("API Error Waterfall (%s)", timeframe),
+				"timeframe":          timeframe,
+				"total_errors":       42,
+				"primary_root_cause": "PaymentGatewayTimeout (504)",
+				"errors": []map[string]interface{}{
+					{"error_type": "PaymentGatewayTimeout (504)", "count": 22, "percentage": 52.4, "status_code": 504},
+					{"error_type": "StripeCardDeclined (400)", "count": 13, "percentage": 30.9, "status_code": 400},
+					{"error_type": "DatabaseDeadlock (500)", "count": 7, "percentage": 16.7, "status_code": 500},
+				},
+				"timestamp": time.Now().Unix(),
+			}
+			speechDelta = "We detected 42 server errors in the last 24 hours. The highest failure rate is Payment Gateway Timeouts at 52 percent. The error waterfall is on your screen."
 		}
-		speechDelta = "We detected 42 server errors in the last 24 hours. The highest failure rate is Payment Gateway Timeouts at 52 percent. The error waterfall is on your screen."
 
 	case "query_retention":
-		cardPayload = map[string]interface{}{
-			"type":               "retention_trend",
-			"title":              "8-Week Cohort Retention Trend",
-			"cohort_name":        "Weekly Active Users",
-			"terminal_retention": 19.5,
-			"intervals": []map[string]interface{}{
-				{"interval": "Week 1", "retention_rate": 100.0, "users": 8400},
-				{"interval": "Week 2", "retention_rate": 44.2, "users": 3712},
-				{"interval": "Week 3", "retention_rate": 34.0, "users": 2856},
-				{"interval": "Week 4", "retention_rate": 28.1, "users": 2360},
-				{"interval": "Week 6", "retention_rate": 23.4, "users": 1965},
-				{"interval": "Week 8", "retention_rate": 19.5, "users": 1638},
-			},
-			"timestamp": time.Now().Unix(),
+		if lang == "es" {
+			cardPayload = map[string]interface{}{
+				"type":               "retention_trend",
+				"title":              "Tendencia de Retención por Cohorte (8 Semanas)",
+				"cohort_name":        "Usuarios Activos Semanales",
+				"terminal_retention": 19.5,
+				"intervals": []map[string]interface{}{
+					{"interval": "Semana 1", "retention_rate": 100.0, "users": 8400},
+					{"interval": "Semana 2", "retention_rate": 44.2, "users": 3712},
+					{"interval": "Semana 3", "retention_rate": 34.0, "users": 2856},
+					{"interval": "Semana 4", "retention_rate": 28.1, "users": 2360},
+					{"interval": "Semana 6", "retention_rate": 23.4, "users": 1965},
+					{"interval": "Semana 8", "retention_rate": 19.5, "users": 1638},
+				},
+				"timestamp": time.Now().Unix(),
+			}
+			speechDelta = "Su retención de usuarios a ocho semanas es del 19.5 por ciento, superando el promedio de la industria del 15 por ciento. La curva está en su pantalla."
+		} else {
+			cardPayload = map[string]interface{}{
+				"type":               "retention_trend",
+				"title":              "8-Week Cohort Retention Trend",
+				"cohort_name":        "Weekly Active Users",
+				"terminal_retention": 19.5,
+				"intervals": []map[string]interface{}{
+					{"interval": "Week 1", "retention_rate": 100.0, "users": 8400},
+					{"interval": "Week 2", "retention_rate": 44.2, "users": 3712},
+					{"interval": "Week 3", "retention_rate": 34.0, "users": 2856},
+					{"interval": "Week 4", "retention_rate": 28.1, "users": 2360},
+					{"interval": "Week 6", "retention_rate": 23.4, "users": 1965},
+					{"interval": "Week 8", "retention_rate": 19.5, "users": 1638},
+				},
+				"timestamp": time.Now().Unix(),
+			}
+			speechDelta = "Your eight-week user retention stands at 19.5 percent, beating the industry average of 15 percent. The retention curve is displayed on your screen."
 		}
-		speechDelta = "Your eight-week user retention stands at 19.5 percent, beating the industry average of 15 percent. The retention curve is displayed on your screen."
 
 	case "query_hogql":
 		queryStr := "SELECT event, count() FROM events WHERE timestamp > now() - INTERVAL 1 DAY GROUP BY event ORDER BY count() DESC LIMIT 5"
@@ -159,32 +234,62 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 			queryStr = q
 		}
 
-		cardPayload = map[string]interface{}{
-			"type":      "hogql_viz",
-			"title":     "HogQL Analytical Query Result",
-			"query":     queryStr,
-			"columns":   []string{"event", "count()"},
-			"rows": [][]interface{}{
-				{"$pageview", 48200},
-				{"user_signed_up", 1240},
-				{"checkout_step_completed", 890},
-				{"payment_confirmed", 320},
-				{"error_encountered", 42},
-			},
-			"timestamp": time.Now().Unix(),
+		if lang == "es" {
+			cardPayload = map[string]interface{}{
+				"type":      "hogql_viz",
+				"title":     "Resultado de Consulta Analítica HogQL",
+				"query":     queryStr,
+				"columns":   []string{"event", "count()"},
+				"rows": [][]interface{}{
+					{"$pageview", 48200},
+					{"user_signed_up", 1240},
+					{"checkout_step_completed", 890},
+					{"payment_confirmed", 320},
+					{"error_encountered", 42},
+				},
+				"timestamp": time.Now().Unix(),
+			}
+			speechDelta = "Su consulta HogQL se completó con éxito con 48,000 vistas de página y 1,240 registros. He proyectado los resultados en su pantalla."
+		} else {
+			cardPayload = map[string]interface{}{
+				"type":      "hogql_viz",
+				"title":     "HogQL Analytical Query Result",
+				"query":     queryStr,
+				"columns":   []string{"event", "count()"},
+				"rows": [][]interface{}{
+					{"$pageview", 48200},
+					{"user_signed_up", 1240},
+					{"checkout_step_completed", 890},
+					{"payment_confirmed", 320},
+					{"error_encountered", 42},
+				},
+				"timestamp": time.Now().Unix(),
+			}
+			speechDelta = "Your HogQL query completed successfully across 48,000 pageviews and 1,240 signups. I've projected the analytical results onto your screen."
 		}
-		speechDelta = "Your HogQL query completed successfully across 48,000 pageviews and 1,240 signups. I've projected the analytical results onto your screen."
 
 	default:
-		cardPayload = VisualFunnelCard{
-			Type:            "funnel_viz",
-			Title:           "Analytical Insight",
-			FunnelID:        "general_metric",
-			Steps:           []FunnelStep{{Name: "Metric Loaded", Visitors: 1000, ConversionRate: 100.0}},
-			PrimaryDropStep: "",
-			Timestamp:       time.Now().Unix(),
+		if lang == "es" {
+			cardPayload = VisualFunnelCard{
+				Type:            "funnel_viz",
+				Title:           "Perspectiva Analítica",
+				FunnelID:        "general_metric",
+				Steps:           []FunnelStep{{Name: "Métrica Cargada", Visitors: 1000, ConversionRate: 100.0}},
+				PrimaryDropStep: "",
+				Timestamp:       time.Now().Unix(),
+			}
+			speechDelta = "He obtenido los datos analíticos solicitados y proyectado la visualización en su pantalla."
+		} else {
+			cardPayload = VisualFunnelCard{
+				Type:            "funnel_viz",
+				Title:           "Analytical Insight",
+				FunnelID:        "general_metric",
+				Steps:           []FunnelStep{{Name: "Metric Loaded", Visitors: 1000, ConversionRate: 100.0}},
+				PrimaryDropStep: "",
+				Timestamp:       time.Now().Unix(),
+			}
+			speechDelta = "I have fetched the requested analytical data and projected the visualization onto your screen."
 		}
-		speechDelta = "I have fetched the requested analytical data and projected the visualization onto your screen."
 	}
 
 	cardBytes, err := json.Marshal(cardPayload)
@@ -230,13 +335,25 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Gateway-Duration-Ms", fmt.Sprintf("%.2f", duration))
 	_ = json.NewEncoder(w).Encode(res)
 }
 
 // HandleFiller returns instantaneous conversational filler phrases to mask database query latency.
 func (r *DualChannelRouter) HandleFiller(w http.ResponseWriter, req *http.Request) {
+	lang := "en"
+	if strings.HasPrefix(strings.ToLower(req.URL.Query().Get("lang")), "es") ||
+		strings.HasPrefix(strings.ToLower(req.Header.Get("Accept-Language")), "es") {
+		lang = "es"
+	}
+
+	filler := "Checking the checkout funnel for you..."
+	if lang == "es" {
+		filler = "Consultando las métricas en PostHog..."
+	}
+
 	fillers := map[string]string{
-		"filler": "Checking the checkout funnel for you...",
+		"filler": filler,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(fillers)

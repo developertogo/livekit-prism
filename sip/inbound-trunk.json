@@ -1,0 +1,14 @@
+{
+  "trunk": {
+    "name": "Prism Inbound Trunk (Bilingual PostHog Hotline)",
+    "numbers": [
+      "+18005550199",
+      "+525550001234"
+    ],
+    "allowed_addresses": [
+      "0.0.0.0/0"
+    ],
+    "auth_username": "prism-sip-user",
+    "auth_password": "prism-sip-secure-password"
+  }
+}

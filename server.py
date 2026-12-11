@@ -1,3 +1,4 @@
+import json
 import os
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -34,8 +35,9 @@ async def get_token(
     room: str = Query("prism-demo", description="Room name to join"),
     identity: str = Query("user-browser", description="Participant identity"),
     name: str = Query("Browser User", description="Display name"),
+    lang: str = Query("en", description="Preferred language (en or es)"),
 ):
-    """Mints a LiveKit WebRTC AccessToken with permissions for room join and data-channel communication."""
+    """Mints a LiveKit WebRTC AccessToken with permissions for room join, language attributes, and data-channel communication."""
     try:
         grants = VideoGrants(
             room_join=True,
@@ -49,6 +51,7 @@ async def get_token(
             .with_identity(identity)
             .with_name(name)
             .with_grants(grants)
+            .with_attributes({"lang": lang})
             .to_jwt()
         )
         return {
@@ -56,9 +59,33 @@ async def get_token(
             "url": LIVEKIT_URL,
             "room": room,
             "identity": identity,
+            "lang": lang,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to mint token: {str(e)}")
+
+@app.get("/api/sip/config")
+async def get_sip_config():
+    """Returns LiveKit SIP trunk and dispatch rule configuration manifests."""
+    base_dir = os.path.dirname(__file__)
+    trunk_path = os.path.join(base_dir, "sip", "inbound-trunk.json")
+    dispatch_path = os.path.join(base_dir, "sip", "dispatch-rule.json")
+
+    trunk_data = {}
+    if os.path.exists(trunk_path):
+        with open(trunk_path, "r", encoding="utf-8") as f:
+            trunk_data = json.load(f)
+
+    dispatch_data = {}
+    if os.path.exists(dispatch_path):
+        with open(dispatch_path, "r", encoding="utf-8") as f:
+            dispatch_data = json.load(f)
+
+    return {
+        "status": "ok",
+        "inbound_trunk": trunk_data,
+        "dispatch_rule": dispatch_data,
+    }
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_index():

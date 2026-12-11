@@ -7,6 +7,8 @@ __pycache__/
 # Local configuration & environment files
 .env
 *.log
+.pids
+logs/
 
 # Compiled Go binaries
 /prism-gateway
@@ -14,3 +16,7 @@ __pycache__/
 
 # Local plugin symlink (source managed in livekit-agents monorepo)
 plugins/livekit-plugins-posthog
+
+# OS & local tooling
+.DS_Store
+.codegraph/
