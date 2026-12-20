@@ -5,11 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+)
+
+const (
+	maxPostHogResponseBytes = 1 << 20 // 1 MiB cap on live PostHog HTTP responses
+	maxWebRTCHogQLRows      = 25      // Keep visual card packets safely within WebRTC data channel limits
 )
 
 // ToolExecutionRequest is the incoming payload from a LiveKit voice agent.
@@ -133,7 +139,7 @@ func (r *DualChannelRouter) executePostHogHogQL(ctx context.Context, hogql strin
 	}
 
 	var parsed postHogQueryResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxPostHogResponseBytes)).Decode(&parsed); err != nil {
 		return nil, err
 	}
 	return &parsed, nil
@@ -316,6 +322,10 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 		}
 
 		if liveRes != nil {
+			rows := liveRes.Results
+			if len(rows) > maxWebRTCHogQLRows {
+				rows = rows[:maxWebRTCHogQLRows]
+			}
 			title := "HogQL Analytical Query Result"
 			speechDelta = fmt.Sprintf("Your live PostHog HogQL query returned %d rows. I've projected the analytical results onto your screen.", len(liveRes.Results))
 			if lang == "es" {
@@ -328,7 +338,7 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 				"query":     queryStr,
 				"source":    "posthog_live",
 				"columns":   liveRes.Columns,
-				"rows":      liveRes.Results,
+				"rows":      rows,
 				"timestamp": time.Now().Unix(),
 			}
 		} else if lang == "es" {

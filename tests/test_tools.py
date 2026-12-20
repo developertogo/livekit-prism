@@ -226,6 +226,49 @@ def test_transfer_sip_caller_executes_livekit_sip_api():
     assert req.play_dialtone is True
 
 
+def test_transfer_sip_caller_handles_failed_transfer_status():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from livekit.protocol.sip import SIPTransferStatus
+
+    class FailingSIPService:
+        async def transfer_sip_participant(self, req):
+            return SimpleNamespace(
+                status=SIPTransferStatus.STS_TRANSFER_FAILED,
+                reason="STR_REJECTED",
+            )
+
+    class FakeLiveKitAPI:
+        def __init__(self):
+            self.sip = FailingSIPService()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    sip_caller = SimpleNamespace(
+        identity="sip_+18005550199",
+        attributes={"sip.phoneNumber": "+18005550199"},
+    )
+    fake_room = SimpleNamespace(
+        remote_participants={"p1": sip_caller},
+        local_participant=SimpleNamespace(publish_data=AsyncMock()),
+    )
+
+    tools = PostHogDualChannelTools(
+        room_name="prism-sip-102",
+        livekit_room=fake_room,
+        language="en",
+        livekit_api_factory=FakeLiveKitAPI,
+    )
+
+    msg = asyncio.run(tools._transfer_sip_caller_impl(department="support"))
+    assert "Unable to complete the phone transfer" in msg
+
+
 def test_extract_latency_telemetry_packets():
     from agent import extract_latency_telemetry
 

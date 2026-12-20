@@ -33,6 +33,6 @@ jobs:
           uv pip install
           "livekit-plugins-posthog @ git+https://github.com/developertogo/livekit-agents.git@ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c#subdirectory=livekit-plugins/livekit-plugins-posthog"
       - name: Run Python unit tests
-        run: uv run pytest -v
+        run: uv run --no-sync pytest -v
       - name: Verify agent entrypoint import
-        run: uv run python -c "import agent; print('agent.py imported cleanly')"
+        run: uv run --no-sync python -c "import agent; print('agent.py imported cleanly')"

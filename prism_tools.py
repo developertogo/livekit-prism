@@ -9,7 +9,7 @@ import httpx
 
 from livekit import api as lkapi, rtc
 from livekit.agents.llm import function_tool
-from livekit.protocol.sip import TransferSIPParticipantRequest
+from livekit.protocol.sip import SIPTransferStatus, TransferSIPParticipantRequest
 
 logger = logging.getLogger("prism-tools")
 
@@ -376,7 +376,7 @@ class PostHogDualChannelTools:
                     )
                 )
                 async with api_client as client:
-                    await client.sip.transfer_sip_participant(
+                    resp = await client.sip.transfer_sip_participant(
                         TransferSIPParticipantRequest(
                             room_name=self.room_name,
                             participant_identity=sip_participant.identity,
@@ -384,13 +384,22 @@ class PostHogDualChannelTools:
                             play_dialtone=True,
                         )
                     )
-                status = "transferred"
-                logger.info(
-                    "[Prism SIP] Transferred participant '%s' in room '%s' to %s",
-                    sip_participant.identity,
-                    self.room_name,
-                    target_uri,
-                )
+                resp_status = getattr(resp, "status", None)
+                if resp_status == SIPTransferStatus.STS_TRANSFER_FAILED:
+                    status = "failed"
+                    logger.warning(
+                        "[Prism SIP] Transfer failed for participant '%s' (reason=%s)",
+                        sip_participant.identity,
+                        getattr(resp, "reason", None),
+                    )
+                else:
+                    status = "transferred"
+                    logger.info(
+                        "[Prism SIP] Transferred participant '%s' in room '%s' to %s",
+                        sip_participant.identity,
+                        self.room_name,
+                        target_uri,
+                    )
             except Exception as exc:
                 status = "fallback_simulated"
                 logger.warning("[Prism SIP] Live SIP transfer failed (%s); emitting demo card.", exc)
@@ -404,6 +413,11 @@ class PostHogDualChannelTools:
             "timestamp": int(time.time()),
         }
         self._publish_webrtc_card(transfer_card)
+
+        if status == "failed":
+            if self.language == "es":
+                return "No se pudo completar la transferencia telefónica en este momento. ¿Cómo más puedo ayudarle?"
+            return "Unable to complete the phone transfer right now. How else can I help you?"
 
         if self.language == "es":
             return "Transfiriendo su llamada al equipo de ingeniería de soporte en español. Por favor manténgase en la línea."

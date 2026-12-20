@@ -120,7 +120,10 @@ async def entrypoint(ctx: JobContext):
     logger.info("Connecting agent to room: %s", ctx.room.name)
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
 
-    # 1. Detect participant attributes (e.g. preferred language, SIP headers)
+    # 1. Wait for initial participant if room is empty, then detect language & SIP attributes
+    if not ctx.room.remote_participants and hasattr(ctx, "wait_for_participant"):
+        await ctx.wait_for_participant()
+
     initial_lang = "en"
     for participant in ctx.room.remote_participants.values():
         attrs = getattr(participant, "attributes", {}) or {}
@@ -141,6 +144,20 @@ async def entrypoint(ctx: JobContext):
         language=initial_lang,
     )
     ctx.add_shutdown_callback(tools.aclose)
+
+    def _on_participant_connected(participant: Any) -> None:
+        attrs = getattr(participant, "attributes", {}) or {}
+        if "lang" in attrs:
+            tools.language = "es" if str(attrs["lang"]).lower().startswith("es") else "en"
+        if "sip.phoneNumber" in attrs:
+            logger.info(
+                "Detected late-joining SIP caller: %s (caller ID: %s)",
+                participant.identity,
+                attrs.get("sip.phoneNumber"),
+            )
+
+    if hasattr(ctx.room, "on"):
+        ctx.room.on("participant_connected", _on_participant_connected)
 
     # 3. Register LiveKit Client RPC for real-time bilingual switching
     if hasattr(ctx.room, "local_participant") and ctx.room.local_participant:
@@ -164,7 +181,7 @@ async def entrypoint(ctx: JobContext):
     session = AgentSession()
     posthog.observe(
         session,
-        api_key=os.getenv("POSTHOG_API_KEY", "phc_mock_key_prism"),
+        api_key=os.getenv("POSTHOG_API_KEY"),
         host=os.getenv("POSTHOG_HOST", "https://us.i.posthog.com"),
         session_id=ctx.room.name,
         job_ctx=ctx,

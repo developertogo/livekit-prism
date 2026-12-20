@@ -54,3 +54,4 @@ def test_serve_index():
     assert "PRISM" in resp.text
     assert "posthog-viz-card" in resp.text
     assert "prism-telemetry" in resp.text
+    assert "function escapeHtml" in resp.text

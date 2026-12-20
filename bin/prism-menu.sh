@@ -115,7 +115,9 @@ start_background_service() {
 
 start_infra() {
     echo -e "${CYAN}[*] Starting Docker Compose infrastructure (ClickHouse)...${NC}"
-    "${SCRIPT_DIR}/run-infra.sh"
+    if ! "${SCRIPT_DIR}/run-infra.sh"; then
+        echo -e "${RED}[✗] Failed to start Docker Compose infrastructure (is Docker running?).${NC}"
+    fi
 }
 
 start_livekit() {
@@ -131,7 +133,9 @@ run_tests() {
     echo -e "${CYAN}=====================================================${NC}"
     echo -e "${BOLD} Running Prism Full Test Suite${NC}"
     echo -e "${CYAN}=====================================================${NC}"
-    "${SCRIPT_DIR}/run-tests.sh"
+    if ! "${SCRIPT_DIR}/run-tests.sh"; then
+        echo -e "${RED}[✗] Test suite exited with failures.${NC}"
+    fi
 }
 
 stop_all() {

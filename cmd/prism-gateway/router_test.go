@@ -379,3 +379,50 @@ func TestNormalizePostHogQueryHost(t *testing.T) {
 		t.Errorf("expected https://eu.posthog.com, got %s", got)
 	}
 }
+
+func TestHandleToolExecution_QueryHogQL_CapsWebRTCRows(t *testing.T) {
+	manyRows := make([][]interface{}, 40)
+	for i := range manyRows {
+		manyRows[i] = []interface{}{"event_name", i}
+	}
+
+	router := NewDualChannelRouter(nil, nil, "https://us.posthog.com", "4242", "phx_live_test_key")
+	router.httpClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			bodyBytes, _ := json.Marshal(map[string]interface{}{
+				"columns": []string{"event", "n"},
+				"results": manyRows,
+			})
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(bytes.NewReader(bodyBytes)),
+			}, nil
+		}),
+	}
+
+	reqPayload := ToolExecutionRequest{
+		RoomName:  "test-room",
+		SessionID: "test-session-cap",
+		Tool:      "query_hogql",
+	}
+	body, _ := json.Marshal(reqPayload)
+	req := httptest.NewRequest(http.MethodPost, "/api/tools/hogql", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	router.HandleHogQL(w, req)
+
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatalf("expected status 200 OK, got %d", w.Result().StatusCode)
+	}
+	var resp ToolExecutionResponse
+	if err := json.NewDecoder(w.Result().Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if !strings.Contains(resp.SpeechReadyDelta, "returned 40 rows") {
+		t.Errorf("expected total row count in speech delta, got: %s", resp.SpeechReadyDelta)
+	}
+	// Capped 25-row card should remain compact (< 1500 bytes)
+	if resp.CardBytes <= 0 || resp.CardBytes >= 1500 {
+		t.Errorf("expected capped card bytes < 1500, got %d", resp.CardBytes)
+	}
+}

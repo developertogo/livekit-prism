@@ -88,7 +88,7 @@ async def get_token(
 
 
 @app.get("/api/sip/config")
-async def get_sip_config():
+def get_sip_config():
     """Returns redacted LiveKit SIP trunk and dispatch rule configuration manifests."""
     base_dir = os.path.dirname(__file__)
     trunk_path = os.path.join(base_dir, "sip", "inbound-trunk.json")
@@ -112,7 +112,7 @@ async def get_sip_config():
 
 
 @app.get("/", response_class=HTMLResponse)
-async def serve_index():
+def serve_index():
     template_path = os.path.join(os.path.dirname(__file__), "templates", "index.html")
     if not os.path.exists(template_path):
         raise HTTPException(status_code=404, detail="Template index.html not found")

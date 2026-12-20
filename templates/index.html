@@ -816,6 +816,15 @@
       }
     }
 
+    function escapeHtml(val) {
+      return String(val == null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function prepareCardElement(badgeText, titleText, timestamp) {
       if (emptyState) emptyState.style.display = 'none';
       cardsReceived++;
@@ -843,10 +852,10 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge">${badge}</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
+            <span class="card-badge">${escapeHtml(badge)}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${escapeHtml(card.title || defaultTitle)}</h3>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(formattedTime)}</span>
         </div>
         <div class="canvas-wrap">
           <canvas id="canvas-${cardId}"></canvas>
@@ -854,7 +863,7 @@
         ${card.primary_drop_step ? `
         <div class="card-dropoff-alert">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <span><strong>${isEs ? 'Caída Crítica:' : 'Critical Dropoff:'}</strong> ${isEs ? 'Mayor salida detectada en' : 'Largest exit detected at'} <em>${card.primary_drop_step}</em>.</span>
+          <span><strong>${isEs ? 'Caída Crítica:' : 'Critical Dropoff:'}</strong> ${isEs ? 'Mayor salida detectada en' : 'Largest exit detected at'} <em>${escapeHtml(card.primary_drop_step)}</em>.</span>
         </div>
         ` : ''}
       `;
@@ -925,10 +934,10 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">${badge}</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
+            <span class="card-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">${escapeHtml(badge)}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${escapeHtml(card.title || defaultTitle)}</h3>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(formattedTime)}</span>
         </div>
         <div class="canvas-wrap">
           <canvas id="canvas-${cardId}"></canvas>
@@ -936,7 +945,7 @@
         ${card.primary_root_cause ? `
         <div class="card-dropoff-alert" style="background: rgba(239, 68, 68, 0.15); color: #fca5a5;">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <span><strong>${isEs ? 'Causa Raíz Principal:' : 'Primary Root Cause:'}</strong> ${card.primary_root_cause} (${card.total_errors} ${isEs ? 'ocurrencias en' : 'total occurrences in'} ${card.timeframe || '24h'}).</span>
+          <span><strong>${isEs ? 'Causa Raíz Principal:' : 'Primary Root Cause:'}</strong> ${escapeHtml(card.primary_root_cause)} (${escapeHtml(card.total_errors)} ${isEs ? 'ocurrencias en' : 'total occurrences in'} ${escapeHtml(card.timeframe || '24h')}).</span>
         </div>
         ` : ''}
       `;
@@ -1008,17 +1017,17 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">${badge}</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
+            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">${escapeHtml(badge)}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${escapeHtml(card.title || defaultTitle)}</h3>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(formattedTime)}</span>
         </div>
         <div class="canvas-wrap">
           <canvas id="canvas-${cardId}"></canvas>
         </div>
         <div class="card-dropoff-alert" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: #6ee7b7;">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
-          <span><strong>${isEs ? 'Retención Terminal:' : 'Terminal Retention:'}</strong> ${card.terminal_retention}% ${isEs ? 'en Semana 8' : 'at Week 8'} (${card.cohort_name || (isEs ? 'Usuarios Activos Semanales' : 'Weekly Active Users')}).</span>
+          <span><strong>${isEs ? 'Retención Terminal:' : 'Terminal Retention:'}</strong> ${escapeHtml(card.terminal_retention)}% ${isEs ? 'en Semana 8' : 'at Week 8'} (${escapeHtml(card.cohort_name || (isEs ? 'Usuarios Activos Semanales' : 'Weekly Active Users'))}).</span>
         </div>
       `;
 
@@ -1077,19 +1086,19 @@
       const cols = card.columns || [];
       const rows = card.rows || [];
 
-      let thHtml = cols.map(c => `<th>${c}</th>`).join('');
-      let trHtml = rows.map(r => `<tr>${r.map(cell => `<td><strong>${typeof cell === 'number' ? cell.toLocaleString() : cell}</strong></td>`).join('')}</tr>`).join('');
+      let thHtml = cols.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+      let trHtml = rows.map(r => `<tr>${r.map(cell => `<td><strong>${escapeHtml(typeof cell === 'number' ? cell.toLocaleString() : cell)}</strong></td>`).join('')}</tr>`).join('');
 
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3);">${badge}</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${card.title || defaultTitle}</h3>
+            <span class="card-badge" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3);">${escapeHtml(badge)}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${escapeHtml(card.title || defaultTitle)}</h3>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(formattedTime)}</span>
         </div>
         <div style="background: rgba(0, 0, 0, 0.35); padding: 0.75rem 1rem; border-radius: 8px; font-family: monospace; font-size: 0.8rem; color: #a5b4fc; border: 1px solid var(--border); overflow-x: auto;">
-          <code>${card.query || 'SELECT ...'}</code>
+          <code>${escapeHtml(card.query || 'SELECT ...')}</code>
         </div>
         <table class="hogql-table">
           <thead><tr>${thHtml}</tr></thead>
@@ -1109,21 +1118,21 @@
       cardEl.innerHTML = `
         <div class="card-header">
           <div>
-            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">${badge}</span>
-            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${title}</h3>
+            <span class="card-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3);">${escapeHtml(badge)}</span>
+            <h3 style="margin-top: 0.35rem; font-size: 1.15rem;">${escapeHtml(title)}</h3>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">${formattedTime}</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(formattedTime)}</span>
         </div>
         <div style="background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem;">
           <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem;">
             <div style="width: 12px; height: 12px; border-radius: 50%; background: #10b981; animation: pulse 1s infinite;"></div>
-            <span style="font-weight: 600; font-size: 0.95rem;">${isEs ? 'Destino:' : 'Escalation Target:'} <code>${card.target || 'sip:latam-support@livekit.cloud'}</code></span>
+            <span style="font-weight: 600; font-size: 0.95rem;">${isEs ? 'Destino:' : 'Escalation Target:'} <code>${escapeHtml(card.target || 'sip:latam-support@livekit.cloud')}</code></span>
           </div>
           <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-            <strong>${isEs ? 'Departamento:' : 'Department:'}</strong> ${card.department || 'latam_engineering'}
+            <strong>${isEs ? 'Departamento:' : 'Department:'}</strong> ${escapeHtml(card.department || 'latam_engineering')}
           </div>
           <div style="font-size: 0.85rem; color: var(--text-muted);">
-            <strong>${isEs ? 'Estado:' : 'Status:'}</strong> <span style="color: #6ee7b7; text-transform: uppercase; font-weight: 700;">${card.status || 'initiated'}</span>
+            <strong>${isEs ? 'Estado:' : 'Status:'}</strong> <span style="color: #6ee7b7; text-transform: uppercase; font-weight: 700;">${escapeHtml(card.status || 'initiated')}</span>
           </div>
         </div>
       `;
