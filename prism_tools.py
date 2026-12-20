@@ -3,15 +3,18 @@ import json
 import logging
 import os
 import time
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
+from livekit import api as lkapi, rtc
 from livekit.agents.llm import function_tool
+from livekit.protocol.sip import TransferSIPParticipantRequest
 
 logger = logging.getLogger("prism-tools")
 
 DEFAULT_GATEWAY_URL = os.getenv("PRISM_GATEWAY_URL", "http://localhost:8080")
+DEFAULT_SIP_TRANSFER_TO = os.getenv("SIP_TRANSFER_TO", "sip:latam-support@livekit.cloud")
 
 
 class PostHogDualChannelTools:
@@ -28,11 +31,15 @@ class PostHogDualChannelTools:
         room_name: str = "prism-demo",
         livekit_room: Any | None = None,
         language: str = "en",
+        sip_transfer_to: str | None = None,
+        livekit_api_factory: Callable[[], Any] | None = None,
     ):
         self.gateway_url = gateway_url.rstrip("/")
         self.room_name = room_name
         self.livekit_room = livekit_room
         self.language = "es" if language.lower().startswith("es") else "en"
+        self.sip_transfer_to = sip_transfer_to or DEFAULT_SIP_TRANSFER_TO
+        self._livekit_api_factory = livekit_api_factory
         self.http_client = httpx.AsyncClient(timeout=3.0)
         self._tasks: set[asyncio.Task[Any]] = set()
 
@@ -334,16 +341,66 @@ class PostHogDualChannelTools:
             return "Idioma cambiado a español. Ahora responderé en español."
         return "Language switched to English. I will now respond in English."
 
+    def _find_sip_participant(self) -> Any | None:
+        """Returns the first remote SIP participant in the attached LiveKit room, if any."""
+        if not self.livekit_room or not hasattr(self.livekit_room, "remote_participants"):
+            return None
+        sip_kind = getattr(rtc.ParticipantKind, "PARTICIPANT_KIND_SIP", None)
+        for participant in self.livekit_room.remote_participants.values():
+            attrs = getattr(participant, "attributes", {}) or {}
+            if (sip_kind is not None and getattr(participant, "kind", None) == sip_kind) or (
+                "sip.phoneNumber" in attrs or "sip.callID" in attrs
+            ):
+                return participant
+        return None
+
     async def _transfer_sip_caller_impl(self, department: str = "latam_engineering") -> str:
         """
         Transfer an inbound SIP caller or escalate a support session to a human engineering specialist.
-        Broadcasts a visual SIP transfer status card over WebRTC and returns a verbal transfer confirmation.
+        Executes LiveKit TransferSIPParticipantRequest when a live SIP caller is present, falling back
+        to a visual WebRTC handoff card in browser/demo sessions.
         """
+        target_uri = self.sip_transfer_to
+        status = "simulated"
+        sip_participant = self._find_sip_participant()
+
+        if sip_participant is not None:
+            try:
+                api_client = (
+                    self._livekit_api_factory()
+                    if self._livekit_api_factory is not None
+                    else lkapi.LiveKitAPI(
+                        url=os.getenv("LIVEKIT_URL", "http://127.0.0.1:7880"),
+                        api_key=os.getenv("LIVEKIT_API_KEY", "devkey"),
+                        api_secret=os.getenv("LIVEKIT_API_SECRET", "secret"),
+                    )
+                )
+                async with api_client as client:
+                    await client.sip.transfer_sip_participant(
+                        TransferSIPParticipantRequest(
+                            room_name=self.room_name,
+                            participant_identity=sip_participant.identity,
+                            transfer_to=target_uri,
+                            play_dialtone=True,
+                        )
+                    )
+                status = "transferred"
+                logger.info(
+                    "[Prism SIP] Transferred participant '%s' in room '%s' to %s",
+                    sip_participant.identity,
+                    self.room_name,
+                    target_uri,
+                )
+            except Exception as exc:
+                status = "fallback_simulated"
+                logger.warning("[Prism SIP] Live SIP transfer failed (%s); emitting demo card.", exc)
+
         transfer_card = {
             "type": "sip_transfer",
             "department": department,
-            "status": "initiated",
-            "target": "sip:latam-support@livekit.cloud",
+            "status": status,
+            "target": target_uri,
+            "participant_identity": getattr(sip_participant, "identity", None),
             "timestamp": int(time.time()),
         }
         self._publish_webrtc_card(transfer_card)

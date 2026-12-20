@@ -15,7 +15,7 @@ Traditional APIs return dense, multi-line JSON datasets or markdown tables. Feed
 - **Visual Spectrum:** Heavy visualization JSON is pushed directly across LiveKit WebRTC Data Channels (`posthog-viz-card`), rendering interactive PostHog charts on the client display without entering the LLM context.
 - **Audio Spectrum:** An ultra-compact speech-ready summary (`< 30` tokens, natural language numbers, zero markdown) is injected into the voice model with sub-1.2s conversational turn latency.
 
-![Prism Multimodal Voice & Telemetry Demo](file:///Users/chung/sandbox/posthog/livekit-prism/assets/demo.gif)
+![Prism Multimodal Voice & Telemetry Demo](assets/demo.gif)
 
 ---
 
@@ -70,33 +70,34 @@ Traditional APIs return dense, multi-line JSON datasets or markdown tables. Feed
 ## 3. Core Component Breakdown
 
 ### A. The Go Distributed Edge Gateway (`cmd/prism-gateway`)
-- **Location:** [`cmd/prism-gateway/`](file:///Users/chung/sandbox/posthog/livekit-prism/cmd/prism-gateway/)
-- **Binary:** [`bin/prism-gateway`](file:///Users/chung/sandbox/posthog/livekit-prism/bin/prism-gateway)
+- **Location:** [`cmd/prism-gateway/`](cmd/prism-gateway/)
+- **Binary:** `bin/prism-gateway`
 - **Role:** High-performance, low-latency edge service written in Go.
 - **Key Modules:**
-  1. [`main.go`](file:///Users/chung/sandbox/posthog/livekit-prism/cmd/prism-gateway/main.go): Server lifecycle, HTTP mux, signal trapping, and connection pooling.
-  2. [`router.go`](file:///Users/chung/sandbox/posthog/livekit-prism/cmd/prism-gateway/router.go): Implements the Optical Prism split:
+  1. [`main.go`](cmd/prism-gateway/main.go): Server lifecycle, HTTP mux, signal trapping, and connection pooling.
+  2. [`router.go`](cmd/prism-gateway/router.go): Implements the Optical Prism split:
      - Formats Contract A visual cards (`posthog-viz-card`).
+     - Executes live PostHog Query API HogQL queries when `POSTHOG_PERSONAL_API_KEY` + `POSTHOG_PROJECT_ID` are configured, with automatic mock fallback.
      - Dispatches visual cards asynchronously to LiveKit via gRPC.
      - Generates Contract B Speech-Ready Deltas (`< 30` tokens) for the agent LLM.
      - Exposes conversational filler phrases (`/api/tools/filler`) to mask query latency.
-  3. [`livekit_client.go`](file:///Users/chung/sandbox/posthog/livekit-prism/cmd/prism-gateway/livekit_client.go): Wraps LiveKit's gRPC `RoomServiceClient.SendData()` with connection pooling.
-  4. [`telemetry.go`](file:///Users/chung/sandbox/posthog/livekit-prism/cmd/prism-gateway/telemetry.go): Asynchronous, non-blocking ClickHouse batch recorder using native TCP protocol (`clickhouse-go/v2`).
+  3. [`livekit_client.go`](cmd/prism-gateway/livekit_client.go): Wraps LiveKit's gRPC `RoomServiceClient.SendData()` with connection pooling.
+  4. [`telemetry.go`](cmd/prism-gateway/telemetry.go): Asynchronous, non-blocking ClickHouse batch recorder using native TCP protocol (`clickhouse-go/v2`).
 
 ### B. Python Agent Plugin (`livekit-plugins-posthog`) & Local Prism Tools (`prism_tools.py`)
-- **Upstream Plugin Location:** [`plugins/livekit-plugins-posthog/`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/) (maintained in `developertogo/livekit-agents` branch `feat/plugin-posthog`, commit `ab9ec9b`)
+- **Upstream Plugin Location:** [`developertogo/livekit-agents/livekit-plugins/livekit-plugins-posthog`](https://github.com/developertogo/livekit-agents/tree/feat/plugin-posthog/livekit-plugins/livekit-plugins-posthog) (branch `feat/plugin-posthog`, commit `ab9ec9b`)
 - **Role:** Upstream-compliant in-process Python plugin for LiveKit Agents (`livekit-agents>=1.9.2`) decoupled from Prism's Go-gateway application tools.
 - **Upstream Plugin Modules:**
-  1. [`observer.py`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/livekit/plugins/posthog/observer.py): `PostHogAgentObserver` and `posthog.observe()` attach to `"metrics_collected"`, `"close"`, and job shutdown callbacks. Maps `LLMMetrics` / `RealtimeModelMetrics` (`$ai_generation`), `InterruptionMetrics` (`voice_agent_interrupted`), `TTSMetrics` (`voice_agent_tts_latency`), `STTMetrics` (`voice_agent_stt_latency`), `EOUMetrics` (`voice_agent_endpointing_delay`), and `voice_session_completed`, with PII redaction and privacy-safe caller identification.
-  2. [`tools.py`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/livekit/plugins/posthog/tools.py): `PostHogQueryTools` queries PostHog's official `/api/projects/{id}/query/` HogQL endpoint via `aiohttp` (`query_hogql`, `query_event_counts`, `query_errors`) and publishes results on topic `posthog-query-result`.
-  3. [`feature_flags.py`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/livekit/plugins/posthog/feature_flags.py): `PostHogFeatureFlags` evaluates boolean flags, multivariate variants, and prompt experiments using PostHog v7 `evaluate_flags()`.
-  4. [`models.py`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/livekit/plugins/posthog/models.py) & [`_doctor.py`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/livekit/plugins/posthog/_doctor.py): Defines `PostHogQueryResult` and preflight diagnostics (`doctor`, `doctor_json`).
-  5. [`__init__.py`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog/livekit/plugins/posthog/__init__.py): Registers `PostHogPlugin(Plugin)` with `Plugin.register_plugin()` and exports public symbols.
-- **Local Prism Dual-Channel Tools ([`prism_tools.py`](file:///Users/chung/sandbox/posthog/livekit-prism/prism_tools.py)):**
-  - Houses `PostHogDualChannelTools` (using `httpx.AsyncClient`) connecting `agent.py` to `prism-gateway` for bilingual EN/ES optical splits (`query_funnel`, `query_errors`, `query_retention`, `query_hogql`), `set_language`, `transfer_sip_caller`, and local WebRTC fallback on topic `posthog-viz-card`.
+  1. `observer.py`: `PostHogAgentObserver` and `posthog.observe()` attach to `"metrics_collected"`, `"close"`, and job shutdown callbacks. Maps `LLMMetrics` / `RealtimeModelMetrics` (`$ai_generation`), `InterruptionMetrics` (`voice_agent_interrupted`), `TTSMetrics` (`voice_agent_tts_latency`), `STTMetrics` (`voice_agent_stt_latency`), `EOUMetrics` (`voice_agent_endpointing_delay`), and `voice_session_completed`, with PII redaction and privacy-safe caller identification.
+  2. `tools.py`: `PostHogQueryTools` queries PostHog's official `/api/projects/{id}/query/` HogQL endpoint via `aiohttp` (`query_hogql`, `query_event_counts`, `query_errors`) and publishes results on topic `posthog-query-result`.
+  3. `feature_flags.py`: `PostHogFeatureFlags` evaluates boolean flags, multivariate variants, and prompt experiments using PostHog v7 `evaluate_flags()`.
+  4. `models.py` & `_doctor.py`: Defines `PostHogQueryResult` and preflight diagnostics (`doctor`, `doctor_json`).
+  5. `__init__.py`: Registers `PostHogPlugin(Plugin)` with `Plugin.register_plugin()` and exports public symbols.
+- **Local Prism Dual-Channel Tools ([`prism_tools.py`](prism_tools.py)):**
+  - Houses `PostHogDualChannelTools` (using `httpx.AsyncClient`) connecting [`agent.py`](agent.py) to `prism-gateway` for bilingual EN/ES optical splits (`query_funnel`, `query_errors`, `query_retention`, `query_hogql`), `set_language`, live LiveKit SIP warm transfer (`TransferSIPParticipantRequest` with browser demo fallback), and local WebRTC fallback on topic `posthog-viz-card`.
 
 ### C. Client Harness & WebRTC Token Server (`prism-web`)
-- **Location:** [`server.py`](file:///Users/chung/sandbox/posthog/livekit-prism/server.py), [`templates/index.html`](file:///Users/chung/sandbox/posthog/livekit-prism/templates/index.html)
+- **Location:** [`server.py`](server.py), [`templates/index.html`](templates/index.html)
 - **Role:** Zero-build FastAPI and HTML5 WebRTC testing harness.
 - **Features:**
   - Mints LiveKit WebRTC AccessTokens with data channel publishing grants (`/api/token`).
@@ -267,7 +268,7 @@ assert turn_latency < 1.2  # Conversational pause budget in seconds
 
 ## 7. Execution Runbook
 
-All startup scripts are located in [`livekit-prism/bin/`](file:///Users/chung/sandbox/posthog/livekit-prism/bin/):
+All startup scripts are located in [`bin/`](bin/):
 
 ```bash
 cd /Users/chung/sandbox/posthog/livekit-prism

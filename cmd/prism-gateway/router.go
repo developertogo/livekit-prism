@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -70,6 +72,71 @@ type DualChannelRouter struct {
 	posthogHost    string
 	posthogProject string
 	posthogAPIKey  string
+	httpClient     *http.Client
+}
+
+// postHogQueryResponse models the subset of PostHog's Query API response used for optical splitting.
+type postHogQueryResponse struct {
+	Columns []string        `json:"columns"`
+	Results [][]interface{} `json:"results"`
+}
+
+func normalizePostHogQueryHost(host string) string {
+	clean := strings.TrimRight(strings.TrimSpace(host), "/")
+	if clean == "" {
+		return "https://us.posthog.com"
+	}
+	clean = strings.Replace(clean, "://us.i.posthog.com", "://us.posthog.com", 1)
+	clean = strings.Replace(clean, "://eu.i.posthog.com", "://eu.posthog.com", 1)
+	return clean
+}
+
+// executePostHogHogQL runs a live HogQL query against PostHog's /api/projects/{id}/query/ endpoint.
+func (r *DualChannelRouter) executePostHogHogQL(ctx context.Context, hogql string) (*postHogQueryResponse, error) {
+	endpoint := fmt.Sprintf(
+		"%s/api/projects/%s/query/",
+		normalizePostHogQueryHost(r.posthogHost),
+		url.PathEscape(strings.TrimSpace(r.posthogProject)),
+	)
+
+	reqBody := map[string]interface{}{
+		"query": map[string]interface{}{
+			"kind":  "HogQLQuery",
+			"query": hogql,
+		},
+	}
+	rawBody, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+r.posthogAPIKey)
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	client := r.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 5 * time.Second}
+	}
+
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("posthog query API returned status %d", resp.StatusCode)
+	}
+
+	var parsed postHogQueryResponse
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil, err
+	}
+	return &parsed, nil
 }
 
 // NewDualChannelRouter constructs a new DualChannelRouter instance.
@@ -84,6 +151,7 @@ func NewDualChannelRouter(
 		posthogHost:    phHost,
 		posthogProject: phProject,
 		posthogAPIKey:  phAPIKey,
+		httpClient:     &http.Client{Timeout: 5 * time.Second},
 	}
 }
 
@@ -234,7 +302,36 @@ func (r *DualChannelRouter) HandleToolExecution(w http.ResponseWriter, req *http
 			queryStr = q
 		}
 
-		if lang == "es" {
+		// Execute live PostHog Query API when personal API key and project ID are configured.
+		var liveRes *postHogQueryResponse
+		if r.posthogAPIKey != "" && r.posthogProject != "" {
+			qCtx, qCancel := context.WithTimeout(req.Context(), 5*time.Second)
+			defer qCancel()
+			res, err := r.executePostHogHogQL(qCtx, queryStr)
+			if err != nil {
+				log.Printf("[Router] PostHog live HogQL query failed (%v); falling back to mock data.", err)
+			} else {
+				liveRes = res
+			}
+		}
+
+		if liveRes != nil {
+			title := "HogQL Analytical Query Result"
+			speechDelta = fmt.Sprintf("Your live PostHog HogQL query returned %d rows. I've projected the analytical results onto your screen.", len(liveRes.Results))
+			if lang == "es" {
+				title = "Resultado de Consulta Analítica HogQL"
+				speechDelta = fmt.Sprintf("Su consulta HogQL en vivo devolvió %d filas. He proyectado los resultados en su pantalla.", len(liveRes.Results))
+			}
+			cardPayload = map[string]interface{}{
+				"type":      "hogql_viz",
+				"title":     title,
+				"query":     queryStr,
+				"source":    "posthog_live",
+				"columns":   liveRes.Columns,
+				"rows":      liveRes.Results,
+				"timestamp": time.Now().Unix(),
+			}
+		} else if lang == "es" {
 			cardPayload = map[string]interface{}{
 				"type":      "hogql_viz",
 				"title":     "Resultado de Consulta Analítica HogQL",

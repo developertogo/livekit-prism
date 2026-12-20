@@ -176,3 +176,76 @@ def test_transfer_sip_caller_tool():
     tools.language = "es"
     msg_es = asyncio.run(tools._transfer_sip_caller_impl(department="latam_engineering"))
     assert "Transfiriendo su llamada" in msg_es
+
+
+def test_transfer_sip_caller_executes_livekit_sip_api():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    transferred_requests = []
+
+    class FakeSIPService:
+        async def transfer_sip_participant(self, req):
+            transferred_requests.append(req)
+            return SimpleNamespace(status="ok")
+
+    class FakeLiveKitAPI:
+        def __init__(self):
+            self.sip = FakeSIPService()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    sip_caller = SimpleNamespace(
+        identity="sip_+525550001234",
+        attributes={"sip.phoneNumber": "+525550001234"},
+    )
+    fake_room = SimpleNamespace(
+        remote_participants={"p1": sip_caller},
+        local_participant=SimpleNamespace(publish_data=AsyncMock()),
+    )
+
+    tools = PostHogDualChannelTools(
+        room_name="prism-sip-101",
+        livekit_room=fake_room,
+        language="es",
+        sip_transfer_to="sip:latam-eng@livekit.cloud",
+        livekit_api_factory=FakeLiveKitAPI,
+    )
+
+    msg = asyncio.run(tools._transfer_sip_caller_impl(department="latam_engineering"))
+    assert "Transfiriendo su llamada" in msg
+    assert len(transferred_requests) == 1
+    req = transferred_requests[0]
+    assert req.room_name == "prism-sip-101"
+    assert req.participant_identity == "sip_+525550001234"
+    assert req.transfer_to == "sip:latam-eng@livekit.cloud"
+    assert req.play_dialtone is True
+
+
+def test_extract_latency_telemetry_packets():
+    from agent import extract_latency_telemetry
+
+    class MockEOU:
+        type = "eou_metrics"
+        end_of_utterance_delay = 0.135
+
+    class MockSTT:
+        type = "stt_metrics"
+        duration = 0.142
+
+    class MockLLM:
+        type = "llm_metrics"
+        ttft = 0.195
+
+    class MockTTS:
+        type = "tts_metrics"
+        ttfb = 0.168
+
+    assert extract_latency_telemetry(MockEOU())["vad_eou_delay_ms"] == 135.0
+    assert extract_latency_telemetry(MockSTT())["stt_ttfb_ms"] == 142.0
+    assert extract_latency_telemetry(MockLLM())["llm_ttft_ms"] == 195.0
+    assert extract_latency_telemetry(MockTTS())["tts_ttfb_ms"] == 168.0

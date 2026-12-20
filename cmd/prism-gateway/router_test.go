@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -304,5 +305,77 @@ func TestHandleToolExecution_Spanish(t *testing.T) {
 	_ = json.NewDecoder(w.Result().Body).Decode(&resp)
 	if !strings.Contains(resp.SpeechReadyDelta, "consulta HogQL") {
 		t.Errorf("expected Spanish HogQL delta, got: %s", resp.SpeechReadyDelta)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestHandleToolExecution_QueryHogQL_LivePostHogAPI(t *testing.T) {
+	var gotAuth string
+	var gotURL string
+
+	router := NewDualChannelRouter(nil, nil, "https://us.i.posthog.com", "4242", "phx_live_test_key")
+	router.httpClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			gotAuth = r.Header.Get("Authorization")
+			gotURL = r.URL.String()
+			bodyBytes, _ := json.Marshal(map[string]interface{}{
+				"columns": []string{"event", "total"},
+				"results": [][]interface{}{
+					{"$pageview", 9100},
+					{"checkout_completed", 412},
+				},
+			})
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(bytes.NewReader(bodyBytes)),
+			}, nil
+		}),
+	}
+
+	reqPayload := ToolExecutionRequest{
+		RoomName:  "test-room",
+		SessionID: "test-session-live-hogql",
+		Tool:      "query_hogql",
+		Args: map[string]interface{}{
+			"query": "SELECT event, count() AS total FROM events LIMIT 2",
+		},
+	}
+	body, _ := json.Marshal(reqPayload)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/tools/hogql", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	router.HandleHogQL(w, req)
+
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatalf("expected status 200 OK, got %d", w.Result().StatusCode)
+	}
+	if gotAuth != "Bearer phx_live_test_key" {
+		t.Errorf("expected Bearer auth header, got %q", gotAuth)
+	}
+	if gotURL != "https://us.posthog.com/api/projects/4242/query/" {
+		t.Errorf("expected normalized PostHog Query API URL, got %q", gotURL)
+	}
+
+	var resp ToolExecutionResponse
+	if err := json.NewDecoder(w.Result().Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if !strings.Contains(resp.SpeechReadyDelta, "returned 2 rows") {
+		t.Errorf("expected live row count in speech delta, got: %s", resp.SpeechReadyDelta)
+	}
+}
+
+func TestNormalizePostHogQueryHost(t *testing.T) {
+	if got := normalizePostHogQueryHost("https://us.i.posthog.com/"); got != "https://us.posthog.com" {
+		t.Errorf("expected https://us.posthog.com, got %s", got)
+	}
+	if got := normalizePostHogQueryHost("https://eu.i.posthog.com"); got != "https://eu.posthog.com" {
+		t.Errorf("expected https://eu.posthog.com, got %s", got)
 	}
 }

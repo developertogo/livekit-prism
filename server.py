@@ -1,7 +1,7 @@
 import json
 import os
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from livekit.api import AccessToken, VideoGrants
 from dotenv import load_dotenv
@@ -11,6 +11,13 @@ load_dotenv()
 LIVEKIT_URL = os.getenv("LIVEKIT_URL", "ws://127.0.0.1:7880")
 LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "devkey")
 LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "secret")
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if origin.strip()
+]
 
 app = FastAPI(
     title="Prism WebRTC Harness",
@@ -20,15 +27,30 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+def _redact_sip_secrets(data: dict) -> dict:
+    """Recursively redacts secret/password fields before exposing SIP config over HTTP."""
+    redacted = {}
+    for key, val in data.items():
+        if isinstance(val, dict):
+            redacted[key] = _redact_sip_secrets(val)
+        elif any(tok in key.lower() for tok in ("password", "secret", "token")):
+            redacted[key] = "***REDACTED***"
+        else:
+            redacted[key] = val
+    return redacted
+
 
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "prism-web"}
+
 
 @app.get("/api/token")
 async def get_token(
@@ -64,9 +86,10 @@ async def get_token(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to mint token: {str(e)}")
 
+
 @app.get("/api/sip/config")
 async def get_sip_config():
-    """Returns LiveKit SIP trunk and dispatch rule configuration manifests."""
+    """Returns redacted LiveKit SIP trunk and dispatch rule configuration manifests."""
     base_dir = os.path.dirname(__file__)
     trunk_path = os.path.join(base_dir, "sip", "inbound-trunk.json")
     dispatch_path = os.path.join(base_dir, "sip", "dispatch-rule.json")
@@ -74,18 +97,19 @@ async def get_sip_config():
     trunk_data = {}
     if os.path.exists(trunk_path):
         with open(trunk_path, "r", encoding="utf-8") as f:
-            trunk_data = json.load(f)
+            trunk_data = _redact_sip_secrets(json.load(f))
 
     dispatch_data = {}
     if os.path.exists(dispatch_path):
         with open(dispatch_path, "r", encoding="utf-8") as f:
-            dispatch_data = json.load(f)
+            dispatch_data = _redact_sip_secrets(json.load(f))
 
     return {
         "status": "ok",
         "inbound_trunk": trunk_data,
         "dispatch_rule": dispatch_data,
     }
+
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_index():

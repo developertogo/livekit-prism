@@ -501,7 +501,7 @@
       <!-- Real-Time Voice Latency Budget Telemetry (< 800ms Target) -->
       <div class="metrics-box" style="border-color: rgba(59, 130, 246, 0.35);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-          <span style="font-weight: 700; font-size: 0.775rem; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.05em;">Voice Latency Budget</span>
+          <span style="font-weight: 700; font-size: 0.775rem; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.05em;">Voice Latency Budget <span id="telemetryModeTag" style="font-size: 0.65rem; color: var(--text-muted); font-weight: 500;">(BASELINE)</span></span>
           <span id="budgetStatusPill" style="font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.2); color: #10b981;">PASS (&lt; 800ms)</span>
         </div>
         <div style="font-size: 0.7rem; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; margin-bottom: 0.5rem; word-break: break-all;">
@@ -673,14 +673,18 @@
           dynacast: true,
         });
 
-        // Handle WebRTC Data Channel messages (Contract A)
+        // Handle WebRTC Data Channel messages (Contract A visual cards & prism-telemetry latency)
         room.on(LiveKit.RoomEvent.DataReceived, (payload, participant, kind, topic) => {
           console.log('[Prism DataReceived]', { topic, length: payload.length });
           const decoder = new TextDecoder();
           const str = decoder.decode(payload);
           try {
-            const cardData = JSON.parse(str);
-            renderCard(cardData);
+            const msg = JSON.parse(str);
+            if (topic === 'prism-telemetry' || msg.type === 'latency_telemetry') {
+              updateLatencyBudget(msg);
+              return;
+            }
+            renderCard(msg);
           } catch (e) {
             console.error('Failed to parse WebRTC data payload:', e);
           }
@@ -721,6 +725,69 @@
       if (room) {
         await room.disconnect();
         room = null;
+      }
+    }
+
+    const latencyState = {
+      vad_eou_delay: 120,
+      stt_ttfb: 145,
+      llm_ttft: 210,
+      tts_ttfb: 180,
+      webrtc_jitter_buffer: 25,
+    };
+
+    function updateLatencyBudget(packet) {
+      if (!packet) return;
+      if (typeof packet.vad_eou_delay_ms === 'number') {
+        latencyState.vad_eou_delay = Math.round(packet.vad_eou_delay_ms);
+        document.getElementById('valVadEou').textContent = `${latencyState.vad_eou_delay} ms`;
+      }
+      if (typeof packet.stt_ttfb_ms === 'number') {
+        latencyState.stt_ttfb = Math.round(packet.stt_ttfb_ms);
+        document.getElementById('valSttTtfb').textContent = `${latencyState.stt_ttfb} ms`;
+      }
+      if (typeof packet.llm_ttft_ms === 'number') {
+        latencyState.llm_ttft = Math.round(packet.llm_ttft_ms);
+        document.getElementById('valLlmTtft').textContent = `${latencyState.llm_ttft} ms`;
+      }
+      if (typeof packet.tts_ttfb_ms === 'number') {
+        latencyState.tts_ttfb = Math.round(packet.tts_ttfb_ms);
+        document.getElementById('valTtsTtfb').textContent = `${latencyState.tts_ttfb} ms`;
+      }
+      if (typeof packet.webrtc_jitter_buffer_ms === 'number') {
+        latencyState.webrtc_jitter_buffer = Math.round(packet.webrtc_jitter_buffer_ms);
+        document.getElementById('valJitterBuffer').textContent = `${latencyState.webrtc_jitter_buffer} ms`;
+      }
+
+      const total =
+        latencyState.vad_eou_delay +
+        latencyState.stt_ttfb +
+        latencyState.llm_ttft +
+        latencyState.tts_ttfb +
+        latencyState.webrtc_jitter_buffer;
+
+      const totalEl = document.getElementById('valTotalVoiceLatency');
+      const pillEl = document.getElementById('budgetStatusPill');
+      const modeTag = document.getElementById('telemetryModeTag');
+
+      if (modeTag) {
+        modeTag.textContent = '(LIVE)';
+        modeTag.style.color = '#10b981';
+      }
+      if (totalEl) {
+        totalEl.textContent = `${total} ms`;
+        totalEl.style.color = total < 800 ? '#10b981' : '#ef4444';
+      }
+      if (pillEl) {
+        if (total < 800) {
+          pillEl.textContent = 'PASS (< 800ms)';
+          pillEl.style.background = 'rgba(16, 185, 129, 0.2)';
+          pillEl.style.color = '#10b981';
+        } else {
+          pillEl.textContent = 'OVER BUDGET (>= 800ms)';
+          pillEl.style.background = 'rgba(239, 68, 68, 0.2)';
+          pillEl.style.color = '#ef4444';
+        }
       }
     }
 

@@ -1,7 +1,7 @@
 # Prism (`livekit-prism`)
 ## Dual-Channel Multimodal Tool Gateway & Agent Plugin
 
-> **System Architecture & Design Document:** [`DESIGN_AND_ARCHITECTURE.md`](file:///Users/chung/sandbox/posthog/DESIGN_AND_ARCHITECTURE.md)  
+> **System Architecture & Design Document:** [`DESIGN_AND_ARCHITECTURE.md`](DESIGN_AND_ARCHITECTURE.md)  
 
 Prism is a high-performance multimodal tool gateway in Go and an open-source agent plugin in Python (`livekit-plugins-posthog`) connecting **LiveKit's real-time WebRTC Voice Agents** with **PostHog's analytical data engine and ClickHouse telemetry**.
 
@@ -41,7 +41,7 @@ You can demo the entire system in **under 2 minutes** using **100% mocked data**
 ### Runtime Instructions: Loading & Using `livekit-plugins-posthog`
 
 The official source code for `livekit-plugins-posthog` is maintained upstream in the LiveKit Agents monorepo:
-* **Repository Location:** [`developertogo/livekit-agents/livekit-plugins/livekit-plugins-posthog`](https://github.com/developertogo/livekit-agents/tree/feat/plugin-posthog/livekit-plugins/livekit-plugins-posthog) (local clone: [`/Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog`](file:///Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog))
+* **Repository Location:** [`developertogo/livekit-agents/livekit-plugins/livekit-plugins-posthog`](https://github.com/developertogo/livekit-agents/tree/feat/plugin-posthog/livekit-plugins/livekit-plugins-posthog)
 * **PR / Upstream Branch:** [`feat/plugin-posthog`](https://github.com/developertogo/livekit-agents/tree/feat/plugin-posthog) (PR to [`livekit/agents`](https://github.com/livekit/agents))
 * **Commit:** [`feat(plugins): add posthog plugin` (`ab9ec9b`)](https://github.com/livekit/agents/commit/ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c)
 * **Documentation Preview:** A built HTML preview of the plugin documentation can be found at [`docs-preview/livekit/plugins/posthog/index.html`](docs-preview/livekit/plugins/posthog/index.html).
@@ -55,14 +55,14 @@ You can link and install the plugin into your `livekit-prism` virtual environmen
 ##### Option A: Editable Local Install via `uv` (Recommended)
 From within `livekit-prism/`:
 ```bash
-uv pip install -e /Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog
+uv pip install -e /path/to/livekit-agents/livekit-plugins/livekit-plugins-posthog
 ```
 *(Or install directly from GitHub using commit `ab9ec9b`: `uv pip install "livekit-plugins-posthog @ git+https://github.com/developertogo/livekit-agents.git@ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c#subdirectory=livekit-plugins/livekit-plugins-posthog"`)*.
 
 With an editable install (`-e`), any code modifications in `livekit-agents` immediately take effect without reinstallation.
 
 ##### Option B: Local Development Symlink
-A development symlink is configured at [`plugins/livekit-plugins-posthog`](file:///Users/chung/sandbox/posthog/livekit-prism/plugins/livekit-plugins-posthog) pointing to the source directory in `livekit-agents`. It is excluded from git commits via [`livekit-prism/.gitignore`](file:///Users/chung/sandbox/posthog/livekit-prism/.gitignore).
+A development symlink can be configured at `plugins/livekit-plugins-posthog` pointing to a local checkout of `livekit-agents/livekit-plugins/livekit-plugins-posthog`. It is excluded from git commits via [`.gitignore`](.gitignore).
 
 #### 2. How to Use the Plugin in Your Voice Agent
 
@@ -109,7 +109,7 @@ async def entrypoint(ctx: JobContext):
 ### Repository Layout
 ```text
 livekit-prism/
-├── docker-compose.yml              # Local ClickHouse & NATS infrastructure
+├── docker-compose.yml              # Local ClickHouse infrastructure
 ├── pyproject.toml                  # Python virtualenv definition (FastAPI + Agent)
 ├── docs-preview/                   # LiveKit plugins documentation HTML preview
 │   └── livekit/plugins/posthog/    # Built Sphinx/HTML docs for livekit-plugins-posthog
@@ -141,9 +141,9 @@ livekit-prism/
 
 ### Quickstart & Verification (macOS M3)
 
-All execution scripts and the compiled Go binary are available in [`bin/`](file:///Users/chung/sandbox/posthog/livekit-prism/bin/):
+All execution scripts and the compiled Go binary are available in [`bin/`](bin/):
 
-#### Terminal 1: Spin up local ClickHouse & NATS
+#### Terminal 1: Spin up local ClickHouse
 ```bash
 ./bin/run-infra.sh
 ```
@@ -189,4 +189,4 @@ To stop all background processes and containers:
 ---
 
 ### License
-This project is licensed under the Apache License 2.0 - see the [LICENSE](file:///Users/chung/sandbox/posthog/livekit-prism/LICENSE) file for details.
+This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
