@@ -57,7 +57,7 @@ From within `livekit-prism/`:
 ```bash
 uv pip install -e /Users/chung/sandbox/livekit/livekit-agents/livekit-plugins/livekit-plugins-posthog
 ```
-*(Or install directly from GitHub using commit `ab9ec9b`: `uv pip install "livekit-plugins-posthog @ git+https://github.com/livekit/agents.git@ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c#subdirectory=livekit-plugins/livekit-plugins-posthog"`)*.
+*(Or install directly from GitHub using commit `ab9ec9b`: `uv pip install "livekit-plugins-posthog @ git+https://github.com/developertogo/livekit-agents.git@ab9ec9b8eaa6ddd38760c9726dcf6d4d31815e8c#subdirectory=livekit-plugins/livekit-plugins-posthog"`)*.
 
 With an editable install (`-e`), any code modifications in `livekit-agents` immediately take effect without reinstallation.
 
@@ -66,39 +66,42 @@ A development symlink is configured at [`plugins/livekit-plugins-posthog`](file:
 
 #### 2. How to Use the Plugin in Your Voice Agent
 
-The plugin exposes idiomatic LiveKit components (`PostHogAgentObserver`, `PostHogDualChannelTools`, `PostHogFeatureFlags`):
+The upstream plugin exposes idiomatic LiveKit components (`posthog.observe`, `PostHogAgentObserver`, `PostHogQueryTools`, `PostHogFeatureFlags`, `doctor_json`), while Prism's Go-gateway optical split tools live in [`prism_tools.py`](prism_tools.py):
 
 ```python
 from livekit.agents import Agent, AgentSession, JobContext
 from livekit.plugins import posthog
-from livekit.plugins.posthog import PostHogAgentObserver, PostHogDualChannelTools
+from prism_tools import PostHogDualChannelTools
 
 async def entrypoint(ctx: JobContext):
     await ctx.connect()
 
-    # 1. Initialize Real-Time Observability ($ai_generation, TTS/STT latency, interruptions)
-    observer = PostHogAgentObserver(
+    session = AgentSession()
+
+    # 1. Attach Real-Time Observability ($ai_generation, TTS/STT/EOU latency, interruptions, session summary)
+    observer = posthog.observe(
+        session,
         session_id=ctx.room.name,
         project_id="default_proj",
+        job_ctx=ctx,
+        distinct_id_strategy=posthog.DISTINCT_ID_STRATEGY_PARTICIPANT_IDENTITY,
+        redact_pii=True,
     )
 
-    # 2. Initialize Dual-Channel Analytical Tools
+    # 2. Initialize Prism Dual-Channel Analytical Tools (Go Gateway Optical Split)
     tools = PostHogDualChannelTools(
         gateway_url="http://localhost:8080",
         room_name=ctx.room.name,
         livekit_room=ctx.room,
     )
-
-    session = AgentSession()
-    # Hook into LiveKit metrics event bus
-    session.on("metrics_collected", observer.on_metrics_collected)
+    ctx.add_shutdown_callback(tools.aclose)
 
     # Cross-link LiveKit WebRTC session with PostHog Session Replay
     observer.link_session_replay(livekit_room=ctx.room.name, participant_identity="user-mic")
 
     # Launch agent with dual-channel tools
     agent = Agent(tools=tools.get_tools())
-    await agent.run(session)
+    await session.start(agent, room=ctx.room)
 ```
 
 ---
@@ -120,11 +123,13 @@ livekit-prism/
 │
 ├── plugins/
 │   └── livekit-plugins-posthog/    # Symlink -> developertogo/livekit-agents (feat/plugin-posthog)
-│       ├── __init__.py             # Public exports
-│       ├── observer.py             # Hooks into LiveKit LLMMetrics & InterruptionMetrics
-│       ├── tools.py                # Async @function_tool dual-channel definitions
-│       └── feature_flags.py        # PostHog feature flag client
+│       ├── __init__.py             # Public exports (observe, Observer, Tools, FeatureFlags, doctor)
+│       ├── observer.py             # Hooks into LiveKit LLMMetrics, TTS/STT/EOU, InterruptionMetrics, PII redaction
+│       ├── tools.py                # Upstream PostHog Query API (HogQL) function tools
+│       ├── feature_flags.py        # PostHog v7 feature flag & prompt experiment client
+│       └── _doctor.py              # Preflight diagnostics (doctor / doctor_json)
 │
+├── prism_tools.py                  # Prism Go-gateway dual-channel tools (EN/ES, SIP handoff, WebRTC fallback)
 ├── server.py                       # FastAPI WebRTC Token Server & Static Host (prism-web)
 ├── templates/
 │   └── index.html                  # Zero-build HTML5 client with LiveKit UMD & Chart.js

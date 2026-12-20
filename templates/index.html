@@ -742,7 +742,7 @@
         renderErrorWaterfallCard(card);
       } else if (card.type === 'retention_trend') {
         renderRetentionCard(card);
-      } else if (card.type === 'hogql_viz') {
+      } else if (card.type === 'hogql_viz' || card.type === 'posthog_query_result') {
         renderHogQLCard(card);
       } else {
         renderFunnelCard(card);

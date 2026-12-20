@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 import os
@@ -20,8 +19,8 @@ from livekit.agents import (
     WorkerOptions,
     cli,
 )
-from livekit.plugins import openai, silero
-from livekit.plugins.posthog import PostHogAgentObserver, PostHogDualChannelTools
+from livekit.plugins import openai, posthog, silero
+from prism_tools import PostHogDualChannelTools
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -43,25 +42,24 @@ async def entrypoint(ctx: JobContext):
         if "lang" in attrs:
             initial_lang = attrs["lang"]
         if "sip.phoneNumber" in attrs:
-            logger.info("Detected SIP inbound caller: %s (caller ID: %s)", participant.identity, attrs.get("sip.phoneNumber"))
+            logger.info(
+                "Detected SIP inbound caller: %s (caller ID: %s)",
+                participant.identity,
+                attrs.get("sip.phoneNumber"),
+            )
 
-    # 2. Initialize PostHog AI Observability Observer
-    observer = PostHogAgentObserver(
-        api_key=os.getenv("POSTHOG_API_KEY", "phc_mock_key_prism"),
-        host=os.getenv("POSTHOG_HOST", "https://us.i.posthog.com"),
-        session_id=ctx.room.name,
-    )
-
-    # 3. Initialize Dual-Channel Analytical Tools with detected language
+    # 2. Initialize Dual-Channel Analytical Tools with detected language
     tools = PostHogDualChannelTools(
         gateway_url=os.getenv("PRISM_GATEWAY_URL", "http://localhost:8080"),
         room_name=ctx.room.name,
         livekit_room=ctx.room,
         language=initial_lang,
     )
+    ctx.add_shutdown_callback(tools.aclose)
 
-    # 4. Register LiveKit Client RPC for real-time bilingual switching
+    # 3. Register LiveKit Client RPC for real-time bilingual switching
     if hasattr(ctx.room, "local_participant") and ctx.room.local_participant:
+
         @ctx.room.local_participant.register_rpc_method("prism.set_language")
         async def handle_set_language(data: rtc.RpcInvocationData) -> str:
             try:
@@ -70,8 +68,27 @@ async def entrypoint(ctx: JobContext):
             except Exception:
                 lang = data.payload or "en"
             tools.language = "es" if lang.lower().startswith("es") else "en"
-            logger.info("[RPC] Language switched to '%s' by caller '%s'", tools.language, data.caller_identity)
+            logger.info(
+                "[RPC] Language switched to '%s' by caller '%s'",
+                tools.language,
+                data.caller_identity,
+            )
             return json.dumps({"status": "ok", "lang": tools.language})
+
+    # 4. Initialize AgentSession & attach upstream PostHog Observability plugin
+    session = AgentSession()
+    posthog.observe(
+        session,
+        api_key=os.getenv("POSTHOG_API_KEY", "phc_mock_key_prism"),
+        host=os.getenv("POSTHOG_HOST", "https://us.i.posthog.com"),
+        session_id=ctx.room.name,
+        job_ctx=ctx,
+        distinct_id_strategy=posthog.DISTINCT_ID_STRATEGY_PARTICIPANT_IDENTITY,
+        redact_pii=True,
+        auto_identify=True,
+        identify_allowlist=["lang", "sip.phoneNumber"],
+        hash_sensitive_keys=True,
+    )
 
     # 5. Configure Bilingual Voice Agent with tools, VAD, STT, LLM, TTS
     system_instructions = (
@@ -93,15 +110,10 @@ async def entrypoint(ctx: JobContext):
         tts=openai.TTS(),
     )
 
-    session = AgentSession()
+    # 6. Start assistant loop in the room
+    await session.start(agent, room=ctx.room)
 
-    # 6. Attach PostHog metrics observer to track LLMMetrics & InterruptionMetrics
-    session.on("metrics_collected", observer.on_metrics_collected)
-
-    # 7. Start assistant loop in the room
-    session.start(agent, room=ctx.room)
-
-    # 8. Bilingual initial greeting
+    # 7. Bilingual initial greeting
     greeting = (
         "¡Hola! Estoy conectado a tus analíticas de PostHog y ClickHouse. ¿En qué puedo ayudarte?"
         if tools.language == "es"
