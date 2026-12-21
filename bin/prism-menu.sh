@@ -114,8 +114,10 @@ start_background_service() {
 }
 
 start_infra() {
-    echo -e "${CYAN}[*] Starting Docker Compose infrastructure (ClickHouse & NATS)...${NC}"
-    "${SCRIPT_DIR}/run-infra.sh"
+    echo -e "${CYAN}[*] Starting Docker Compose infrastructure (ClickHouse)...${NC}"
+    if ! "${SCRIPT_DIR}/run-infra.sh"; then
+        echo -e "${RED}[✗] Failed to start Docker Compose infrastructure (is Docker running?).${NC}"
+    fi
 }
 
 start_livekit() {
@@ -131,7 +133,9 @@ run_tests() {
     echo -e "${CYAN}=====================================================${NC}"
     echo -e "${BOLD} Running Prism Full Test Suite${NC}"
     echo -e "${CYAN}=====================================================${NC}"
-    "${SCRIPT_DIR}/run-tests.sh"
+    if ! "${SCRIPT_DIR}/run-tests.sh"; then
+        echo -e "${RED}[✗] Test suite exited with failures.${NC}"
+    fi
 }
 
 stop_all() {
@@ -196,7 +200,7 @@ print_menu() {
     echo -e "   ${BOLD}1)${NC} Start Go Edge Gateway                  $(status_badge "gateway")"
     echo -e "   ${BOLD}2)${NC} Start WebRTC Token Server & UI Harness $(status_badge "web")"
     echo -e "   ${BOLD}3)${NC} Start LiveKit Voice Agent Worker       $(status_badge "agent")"
-    echo -e "   ${BOLD}4)${NC} Start Infrastructure (Docker Compose: ClickHouse & NATS)"
+    echo -e "   ${BOLD}4)${NC} Start Infrastructure (Docker Compose: ClickHouse)"
     echo -e "   ${BOLD}5)${NC} Start LiveKit SFU Server               $(status_badge "livekit")"
     echo ""
     echo -e " ${BOLD}MANAGEMENT & TELEMETRY:${NC}"

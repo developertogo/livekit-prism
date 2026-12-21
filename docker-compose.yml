@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   clickhouse:
     image: clickhouse/clickhouse-server:latest
@@ -15,12 +13,4 @@ services:
       nofile:
         soft: 262144
         hard: 262144
-    restart: unless-stopped
-
-  nats:
-    image: nats:latest
-    container_name: prism-nats
-    ports:
-      - "4222:4222" # NATS client port
-      - "8222:8222" # NATS HTTP management/monitoring
     restart: unless-stopped
