@@ -1,28 +1,39 @@
-import sys
 import os
+import sys
 from unittest.mock import MagicMock
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "plugins", "livekit-plugins-posthog")))
+sys.path.insert(
+    0,
+    os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "plugins", "livekit-plugins-posthog")
+    ),
+)
 
 from livekit.plugins import posthog
-from livekit.plugins.posthog.observer import PostHogAgentObserver, Observer, AgentObserver, observe
-from livekit.plugins.posthog.tools import Tools, DualChannelTools
-from livekit.plugins.posthog.feature_flags import FeatureFlags
-from livekit.plugins.posthog.models import PluginOptions
+from livekit.plugins.posthog.feature_flags import FeatureFlags, PostHogFeatureFlags
+from livekit.plugins.posthog.models import PostHogQueryResult
+from livekit.plugins.posthog.observer import Observer, PostHogAgentObserver, observe
+from livekit.plugins.posthog.tools import PostHogQueryTools, Tools
 
 
 def test_idiomatic_livekit_exports():
-    # Verify LiveKit idiomatic non-redundant naming
-    assert posthog.Observer is posthog.PostHogAgentObserver
-    assert posthog.AgentObserver is posthog.PostHogAgentObserver
-    assert posthog.Tools is posthog.PostHogDualChannelTools
-    assert posthog.FeatureFlags is posthog.PostHogFeatureFlags
-    assert posthog.PluginOptions is posthog.PostHogPluginOptions
+    # Verify LiveKit idiomatic exports aligned with commit ab9ec9b
+    assert posthog.Observer is PostHogAgentObserver
+    assert posthog.Observer is Observer
+    assert posthog.Tools is PostHogQueryTools
+    assert posthog.Tools is Tools
+    assert posthog.FeatureFlags is PostHogFeatureFlags
+    assert posthog.FeatureFlags is FeatureFlags
+    assert posthog.PostHogQueryResult is PostHogQueryResult
+    assert callable(posthog.observe)
+    assert callable(posthog.doctor)
+    assert callable(posthog.doctor_json)
 
     mock_session = MagicMock()
-    obs = posthog.observe(mock_session, session_id="RM_idiomatic_1")
+    obs = observe(mock_session, session_id="RM_idiomatic_1")
     assert isinstance(obs, posthog.Observer)
-    mock_session.on.assert_called_with("metrics_collected", obs.on_metrics_collected)
+    mock_session.on.assert_any_call("metrics_collected", obs.on_metrics_collected)
+    mock_session.on.assert_any_call("close", obs.on_session_close)
 
 
 def test_observer_initialization():
@@ -35,7 +46,6 @@ def test_observer_initialization():
     assert observer.flags is not None
 
 
-
 def test_observer_record_llm_metrics():
     observer = PostHogAgentObserver(session_id="RM_test_456")
     observer.client = MagicMock()
@@ -46,6 +56,7 @@ def test_observer_record_llm_metrics():
         duration = 0.5
         time_to_first_token = 0.15
         model = "gpt-4o-mini"
+        provider = "openai"
         cancelled = False
         request_id = "req_test_abc"
 
@@ -73,14 +84,25 @@ def test_observer_record_interruption_metrics():
     observer.client = MagicMock()
 
     class MockInterruptionMetrics:
-        duration = 1.25
+        total_duration = 1.25
+        prediction_duration = 0.18
+        detection_delay = 0.12
+        num_interruptions = 2
+        num_backchannels = 1
+        num_requests = 5
 
     observer.record_interruption_metrics(MockInterruptionMetrics())
 
     observer.client.capture.assert_called_once()
     call_args = observer.client.capture.call_args
     assert call_args.kwargs["event"] == "voice_agent_interrupted"
-    assert call_args.kwargs["properties"]["speech_duration_before_cut"] == 1.25
+    props = call_args.kwargs["properties"]
+    assert props["total_duration"] == 1.25
+    assert props["prediction_duration"] == 0.18
+    assert props["detection_delay"] == 0.12
+    assert props["num_interruptions"] == 2
+    assert props["num_backchannels"] == 1
+    assert props["num_requests"] == 5
 
 
 def test_observer_record_tts_metrics():
@@ -170,4 +192,3 @@ def test_observer_link_session_replay():
     assert props["livekit_room"] == "prism-demo"
     assert props["participant_identity"] == "user-alice"
     assert props["webrtc_stream_linked"] is True
-

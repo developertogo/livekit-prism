@@ -2,9 +2,16 @@ import asyncio
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "plugins", "livekit-plugins-posthog")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(
+    0,
+    os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "plugins", "livekit-plugins-posthog")
+    ),
+)
 
-from livekit.plugins.posthog.tools import PostHogDualChannelTools
+from livekit.plugins.posthog.tools import PostHogQueryTools
+from prism_tools import PostHogDualChannelTools
 
 
 def test_tools_initialization():
@@ -22,6 +29,19 @@ def test_tools_initialization():
     assert tools.query_hogql is not None
     assert tools.set_language is not None
     assert tools.transfer_sip_caller is not None
+
+
+def test_upstream_query_tools_initialization():
+    query_tools = PostHogQueryTools(
+        personal_api_key="phx_test_key",
+        project_id="12345",
+        host="https://us.i.posthog.com",
+    )
+    assert query_tools.host == "https://us.posthog.com"
+    assert len(query_tools.get_tools()) == 3
+    assert query_tools.query_hogql is not None
+    assert query_tools.query_event_counts is not None
+    assert query_tools.query_errors is not None
 
 
 def test_query_funnel_fallback():
